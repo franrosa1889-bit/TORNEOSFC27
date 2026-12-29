@@ -168,7 +168,13 @@ body.viewer .sec input,body.viewer .sec textarea,body.viewer .sec select:not(#h1
 .dbgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.dbcard{cursor:pointer;background:#06112b;border:1px solid #2b4076;padding:10px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}.dbcard.on{border-color:#cdb06a;background:#0e2358}
 .dbf{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;object-fit:cover;border:2px solid #cdb06a;font-weight:800}.dbbar{width:100%;height:5px;background:#1d2c50}.dbbar i{display:block;height:100%;background:#cdb06a}.prof{text-align:center;margin-top:18px}
 #tv{position:fixed;inset:0;z-index:95;background:#020817;overflow:auto;display:flex;text-align:center}#tvBody{margin:auto;width:94vw}#tvX{position:fixed;top:8px;right:8px;opacity:.5}
-#tv .nm{font-size:3vw}#tv .sep{font-size:7vw}#tv table{width:100%;font-size:2.4vw}#tv .flash.on .txt{font-size:4vw}#tv h2{margin-top:14px}.tvad{max-width:94vw;max-height:90vh}
+#tv .nm{font-size:max(1.2rem,3vw)}#tv .sep{font-size:7vw}#tv table{width:100%;font-size:2.4vw}#tv .flash.on .txt{font-size:4vw}#tv h2{margin-top:14px}.tvad{max-width:94vw;max-height:90vh}
+.tvann{background:#fff;color:#06112b;font-weight:800;font-size:4vw;padding:30px;margin:20px 0;border-radius:14px}.tvgr{display:flex;gap:20px;justify-content:center;flex-wrap:wrap;font-size:1.8vw}
+#tv table{font-size:1.7vw;margin-top:8px}#tv .board{padding:8px}.tvnext{font-size:2vw;padding:8px}.tvfoot{display:flex;gap:16px;align-items:center;justify-content:center;font-size:1.3vw;border-top:1px solid #1d2c50;padding-top:8px}.tvfoot img{max-height:11vh;max-width:30vw}
+body.viewer .card,body.viewer .m-item,body.viewer .mvp-card{border-radius:14px;background:linear-gradient(160deg,#0c1d46,#06112b);box-shadow:0 8px 22px #0006}
+body.viewer header{border-radius:14px;background:linear-gradient(135deg,#102a63,#06112b)}body.viewer #playNext,body.viewer .sec input[type=number]::-webkit-inner-spin-button{display:none}body.viewer .sec input{border-color:transparent}
+@media(max-width:700px){body{padding-bottom:76px}.tabs{position:fixed!important;top:auto!important;bottom:0;left:0;right:0;justify-content:flex-start!important;border-top:1px solid #b59a57;padding-bottom:env(safe-area-inset-bottom)}.tab{font-size:.85rem;padding:14px 12px}.tab.active{background:#b59a57!important;color:#06112b!important}
+header{padding:10px!important}#syncBox{margin:6px 0 0;width:100%;justify-content:flex-end}#toasts{top:10px;bottom:auto}.card{padding:12px!important}.tvann{font-size:1.6rem}.tvgr,#tv table,.tvnext{font-size:1rem}.tvfoot{font-size:.8rem}}
 </style>
 </head>
 <body>
@@ -375,26 +381,34 @@ const SYNC=(function(){
   const api={admin:false,ready:false,onChange:()=>{},onStatus:()=>{}};
   try{api.admin=sessionStorage.getItem('fc27_admin')==='1';}catch(e){}
   let db=null;
+  const save=(k,v)=>{try{v===null?del.call(localStorage,k):set.call(localStorage,k,v);}catch(e){}};
+  const load=(k,d)=>{try{return JSON.parse(get.call(localStorage,k))??d;}catch(e){return d;}};
+  const dirty=load('off_dirty',{}),hdirty=load('off_hdirty',{}),markS=()=>{save('off_dirty',JSON.stringify(dirty));save('off_hdirty',JSON.stringify(hdirty));};
+  KEYS.forEach(k=>{if(k!==HIST){const v=get.call(localStorage,'off_'+k);if(v!==null)mem[k]=v;}});Object.assign(hist,load('off_hist',{}));
+  const saveH=()=>save('off_hist',JSON.stringify(hist));
+  const send=(k,v)=>{if(!db)return;db.ref(path(k)).set(v).then(()=>{if(dirty[k]&&(mem[k]??null)===v){delete dirty[k];markS();}}).catch(fail);};
+  const sendH=id=>{if(!db)return;const v=hdirty[id],r=db.ref('historial/'+id);(v===null?r.remove():r.set(v)).then(()=>{if(hdirty[id]===v){delete hdirty[id];markS();}}).catch(fail);};
   const path=k=>k===MAIN?'torneo_actual':'compartido/'+k;
   const fail=e=>api.onStatus('error',e&&e.message);
-  const flush=k=>{if(!(k in pend))return;clearTimeout(timers[k]);db.ref(path(k)).set(pend[k]).catch(fail);delete pend[k];};
+  const flush=k=>{if(!(k in pend))return;clearTimeout(timers[k]);send(k,pend[k]);delete pend[k];};
   const push=(k,v)=>{pend[k]=v;clearTimeout(timers[k]);timers[k]=setTimeout(()=>flush(k),300);};
   addEventListener('pagehide',()=>Object.keys(pend).forEach(flush));
   const mine=(s,k)=>s===window.localStorage&&KEYS.includes(k);
   const histText=()=>JSON.stringify(Object.values(hist).map(x=>JSON.parse(x)).sort((a,b)=>b._o-a._o));
   P.getItem=function(k){if(!mine(this,k))return get.call(this,k);if(k===HIST)return histText();return mem[k]??null;};
   P.setItem=function(k,v){if(!mine(this,k))return set.call(this,k,v);if(!api.admin||!api.ready)return;v=String(v);
-    if(k===HIST){const list=JSON.parse(v),ids=new Set();list.forEach(e=>{ids.add(e.id);e._o=e._o||(hist[e.id]?JSON.parse(hist[e.id])._o:Date.now());const s=JSON.stringify(e);if(hist[e.id]!==s){hist[e.id]=s;db.ref('historial/'+e.id).set(s).catch(fail);}});
-      Object.keys(hist).forEach(id=>{if(!ids.has(id)){delete hist[id];db.ref('historial/'+id).remove().catch(fail);}});return;}
-    if(mem[k]===v)return;mem[k]=v;push(k,v);};
-  P.removeItem=function(k){if(!mine(this,k))return del.call(this,k);if(!api.admin||!api.ready)return;delete mem[k];push(k,null);};
+    if(k===HIST){const list=JSON.parse(v),ids=new Set();list.forEach(e=>{ids.add(e.id);e._o=e._o||(hist[e.id]?JSON.parse(hist[e.id])._o:Date.now());const s=JSON.stringify(e);if(hist[e.id]!==s){hist[e.id]=s;hdirty[e.id]=s;saveH();markS();sendH(e.id);}});
+      Object.keys(hist).forEach(id=>{if(!ids.has(id)){delete hist[id];hdirty[id]=null;saveH();markS();sendH(id);}});return;}
+    if(mem[k]===v)return;mem[k]=v;dirty[k]=1;save('off_'+k,v);markS();push(k,v);};
+  P.removeItem=function(k){if(!mine(this,k))return del.call(this,k);if(!api.admin||!api.ready)return;delete mem[k];dirty[k]=1;save('off_'+k,null);markS();push(k,null);};
   api.start=function(){
+    const local=()=>setTimeout(()=>{if(mem[MAIN]){api.ready=true;api.onChange();}},300);local();
     if(!window.firebase)return api.onStatus('error','No se pudo cargar Firebase. Revisá internet y recargá.');
     firebase.initializeApp(cfgFB);db=firebase.database();
     const waiting=new Set([...KEYS]);let t;
     const arrived=k=>{waiting.delete(k);if(!waiting.size)api.ready=true;clearTimeout(t);t=setTimeout(()=>{if(api.ready)api.onChange();},120);};
-    KEYS.forEach(k=>{if(k===HIST)db.ref('historial').on('value',s=>{const v=s.val()||{};Object.keys(hist).forEach(i=>delete hist[i]);Object.assign(hist,v);arrived(k);},fail);
-      else db.ref(path(k)).on('value',s=>{const v=s.val(),old=mem[k]??null;if(k in pend)return;if(v===null)delete mem[k];else mem[k]=v;if(waiting.has(k)||old!==v)arrived(k);},fail);});
+    KEYS.forEach(k=>{if(k===HIST)db.ref('historial').on('value',s=>{const v=s.val()||{};Object.keys(hist).forEach(i=>delete hist[i]);Object.assign(hist,v);Object.entries(hdirty).forEach(([i,x])=>{x===null?delete hist[i]:hist[i]=x;sendH(i);});saveH();arrived(k);},fail);
+      else db.ref(path(k)).on('value',s=>{const v=s.val(),old=mem[k]??null;if(k in pend)return;if(dirty[k]){send(k,mem[k]??null);if(waiting.has(k))arrived(k);return;}save('off_'+k,v);if(v===null)delete mem[k];else mem[k]=v;if(waiting.has(k)||old!==v)arrived(k);},fail);});
     db.ref('.info/connected').on('value',s=>api.onStatus(s.val()?'on':'off'));};
   return api;
 })();
@@ -1091,11 +1105,11 @@ function hostUI(){const img=cfg('host','');$('host').innerHTML=img?`<img id="hos
 function hostPhoto(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=async e=>{if(setCfg('host',await shrink(e.target.result,400)))hostUI();};r.readAsDataURL(f);}
 function hostTalk(){const i=$('hostImg');if(!i)return;i.classList.remove('go');void i.offsetWidth;i.classList.add('go');$('bubble').textContent='A ver qué sale...';
   setTimeout(()=>{const t=document.querySelector('.cap-open')?.closest('.cap-stage,.card')?.innerText.split('\n').find(x=>x.includes(':'))||'¡Mirá lo que salió!';$('bubble').textContent=t;
-    if(cfg('voz','0')==='1'&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='es-AR';speechSynthesis.speak(u);}},700);}
+    if(cfg('voz','1')==='1'&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='es-AR';speechSynthesis.speak(u);}},700);}
 document.querySelectorAll('.sec')[1].insertAdjacentHTML('afterbegin','<div id="host"></div>');
 document.querySelectorAll('#btnDraw1,#btnDrawKO').forEach(b=>b.addEventListener('click',()=>hostTalk()));
 ['compFormat','grpCount','qualPerGrp'].forEach(i=>$(i)?.addEventListener('change',eta));
-$('voz').checked=cfg('voz','0')==='1';fonts();hostUI();
+$('voz').checked=cfg('voz','1')==='1';fonts();hostUI();
 function applySettings(){for(const k of ['ft','fa','half','extra'])setCfg(k,$(k).value);setCfg('voz',$('voz').checked?'1':'0');
   const f=$('hostFile').files[0],done=()=>{fonts();hostUI();eta();renderFixture();alert('Cambios aplicados.');};
   if(!f)return done();const r=new FileReader();r.onload=async e=>{setCfg('host',await shrink(e.target.result,400));$('hostFile').value='';done();};r.readAsDataURL(f);}
@@ -1147,7 +1161,7 @@ function line(t){const i=t.indexOf(':');if(i<0)return t||'Uh, se me traspapeló 
   if(what.startsWith('Grupo'))return rnd([`¡${who} cae en el ${what}! Los rivales ya están rezando... o riéndose.`,`${what} para ${who}. Se viene el grupo de la muerte, o de la siesta.`]);
   return rnd([`¡Atención! A ${who} le toca ${what}. ¡Después no llores!`,`${who} va a jugar con ${what}. Con ese equipo no tenés excusas, maestro.`,`¡${what} para ${who}! Se me empapó el traje de la emoción.`]);}
 hostTalk=function(){const i=$('hostImg');if(!i)return;i.classList.remove('go');void i.getBoundingClientRect();i.classList.add('go');$('bubble').textContent='A ver, a ver... que me transpira la nuca...';
-  setTimeout(()=>{const t=line(clean([$('pap1'),$('pap2')].find(e=>e&&e.offsetParent)));$('bubble').textContent=t;if(cfg('voz','0')==='1'&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-AR';u.rate=1.1;speechSynthesis.speak(u);}},1000);};
+  setTimeout(()=>{const t=line(clean([$('pap1'),$('pap2')].find(e=>e&&e.offsetParent)));$('bubble').textContent=t;if(cfg('voz','1')==='1'&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-AR';u.rate=1.1;speechSynthesis.speak(u);}},1000);};
 champPNG=function(id){const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d'),p=getP(id);
   const txt=(t,X,y,s,col,font='Cinzel',w=700)=>{x.font=`${w} ${s}px '${font}', serif`;x.fillStyle=col;x.textAlign='center';x.fillText(t,X,y,940);};
   const E=(X,y,r,col)=>{x.beginPath();x.arc(X,y,r,0,7);x.fillStyle=col;x.fill();},R=(X,y,w,h,col)=>{x.fillStyle=col;x.fillRect(X,y,w,h);};
@@ -1194,7 +1208,7 @@ function reveal(title,list){$('raffle')?.remove();const d=document.createElement
   const side=p=>`<span>${shield(p.club,30)} <b>${p.name}</b></span>`;
   const next=talk=>{const m=list[i++],a=getP(m.a),b=getP(m.b);$('rlist').insertAdjacentHTML('beforeend',`<div class="rm"><small>Partido ${i}</small>${side(a)} vs ${side(b)}</div>`);
     const t=rnd([`¡${a.name} contra ${b.name}! Acá vuela un joystick.`,`A ${a.name} le toca ${b.name}. Yo que ustedes voy rezando.`,`${a.name} y ${b.name}, cara a cara. ¡Me chorrea hasta la corbata!`,`Sale ${a.name}... y enfrente, ${b.name}. ¡Qué morbo!`]);
-    $('rbub').textContent=t;if(talk&&cfg('voz','0')==='1'&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-AR';speechSynthesis.speak(u);}
+    $('rbub').textContent=t;if(talk&&cfg('voz','1')==='1'&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-AR';speechSynthesis.speak(u);}
     const c=$('hostImg2');if(c){c.classList.remove('go');void c.getBoundingClientRect();c.classList.add('go');}
     if(i>=list.length){$('rbtn').textContent='Ver fixture';$('rskip').style.display='none';}};
   $('rbtn').onclick=()=>{if(i<list.length)next(true);else{d.remove();goTab(S.koMatches.length?5:2);}};
@@ -1223,7 +1237,7 @@ heads=function(){const h=true,used=new Set(),nm=i=>getP(i)?.name,cur=[...S.match
 const nameIn=n=>S.players.some(p=>same(p.name,n));
 const ads=()=>{try{return JSON.parse(cfg('ads','[]'));}catch(e){return[];}};
 let adI=0;
-function showAd(){const l=ads(),box=$('adBox');box.style.display=l.length?'block':'none';if(l.length)box.innerHTML=`<small>Publicidad</small><img src="${l[adI++%l.length]}" alt="Publicidad">`;}
+function showAd(){const l=ads(),box=$('adBox');box.style.display=l.length?'block':'none';if(l.length)box.innerHTML=`<small>Publicidad</small><img src="${l[Math.random()*l.length|0]}" alt="Publicidad">`;}
 function adList(){$('adList').innerHTML=ads().map((s,i)=>`<span style="display:inline-block;margin:0 8px 8px 0;text-align:center"><img src="${s}" style="height:70px;display:block"><button class="btn btn-r" type="button" onclick="delAd(${i})">Quitar</button></span>`).join('');}
 function delAd(i){const l=ads();l.splice(i,1);setCfg('ads',JSON.stringify(l));adList();showAd();}
 async function addAds(inp){for(const f of inp.files){const data=await new Promise(k=>{const r=new FileReader();r.onload=()=>k(r.result);r.readAsDataURL(f);});if(!setCfg('ads',JSON.stringify([...ads(),await shrink(data,1100)])))break;}inp.value='';adList();showAd();}
@@ -1231,8 +1245,8 @@ setInterval(showAd,8000);adList();showAd();heads();
 const promo=document.createElement('div');promo.id='promo';const newsCard=$('news').parentElement;newsCard.id='newsCard';newsCard.removeAttribute('style');
 $('status').after(promo);promo.append(newsCard,$('adBox'));
 let nI=0;const showNews=()=>{const l=[...$('news').children];l.forEach((e,i)=>e.classList.toggle('on',i===nI%l.length));};
-const _h9=heads;heads=function(){_h9();nI=0;showNews();};
-setInterval(()=>{nI++;showNews();},6000);heads();
+const _h9=heads;heads=function(){_h9();nI=Math.random()*99|0;showNews();};
+setInterval(()=>{nI+=1+(Math.random()*3|0);showNews();},6000);heads();
 document.getElementById('clubMode').addEventListener('change',e=>{if(e.target.value==='draw'&&![...S.matches,...S.koMatches].some(m=>m.done)){S.players.forEach(p=>p.club='');saveState();renderRoster();renderDrawUI();}});
 
 loadState();
@@ -1369,6 +1383,33 @@ $('syncBox').insertAdjacentHTML('afterbegin','<button class="btn ok" type="butto
 /* reglas guardadas: sin suspensión por dos amarillas */
 const fixRules=()=>{const t=$('rulesTxt');t.value=t.value.replace('Dos amarillas o una roja','Una roja');};
 const _rfR=refresh;refresh=function(){_rfR();fixRules();};SYNC.onChange=refresh;fixRules();
+/* voz del sorteo */
+function say(t){if(cfg('voz','1')!=='1'||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().filter(x=>/^es/i.test(x.lang));
+  u.voice=v.find(x=>/AR|US|419/.test(x.lang))||v[0]||null;u.lang=u.voice?.lang||'es-AR';u.pitch=.8;u.rate=1.05;speechSynthesis.speak(u);}
+$('voz').checked=cfg('voz','1')==='1';
+document.querySelectorAll('#btnDraw1,#btnDrawKO').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>{if(!$('hostImg')&&S.ann)say(S.ann.t);},1300)));
+/* cambiar nombre sin perder estadísticas */
+function renamePlayer(){const d=playersDB()[dbSel];if(!d)return;const nu=(prompt('Nuevo nombre para '+d.n,d.n)||'').trim();if(!nu||nu===d.n)return;
+  if(playersDB()[nk(nu)]&&nk(nu)!==dbSel&&!confirm('Ya existe "'+nu+'": se van a unir las estadísticas. ¿Seguir?'))return;
+  const fix=s=>s.split(/\s+y\s+/i).map(n=>nk(n)===dbSel?nu:n).join(' y '),all=l=>l.forEach(p=>p.name=fix(p.name));
+  const L=lib();all(L);store(JK,JSON.stringify(L));const H=hist();H.forEach(e=>all(e.state.players));store(HK,JSON.stringify(H));all(S.players);saveState();dbSel=nk(nu);renderRoster();renderDB();heads();}
+const _dbN=renderDB;renderDB=function(){_dbN();const pr=$('dbBox').querySelector('.prof');if(pr)pr.insertAdjacentHTML('beforeend','<button class="btn" type="button" onclick="renamePlayer()">Cambiar nombre</button>');};
+/* publicidades y titulares desde el fixture */
+const promoVis=i=>$('promo').style.display=[2,3,4,5].includes(i)?'flex':'none';
+const _gtP=goTab;goTab=function(i){_gtP(i);promoVis(i);};promoVis(curTab());
+/* modo tele */
+const table=()=>S.players.map(p=>{let pts=0,pj=0,dg=0;S.matches.filter(x=>x.done&&(x.a===p.id||x.b===p.id)).forEach(x=>{const d=x.a===p.id?x.ga-x.gb:x.gb-x.ga;pj++;dg+=d;pts+=d>0?3:d?0:1;});return{p,pts,pj,dg};}).sort((a,b)=>b.pts-a.pts||b.dg-a.dg);
+tvDraw=function(){const box=$('tvBody');if(!box)return;const P=[...S.matches,...S.koMatches,...(S.silver||[])].filter(m=>!m.done&&getP(m.a)&&getP(m.b)),L=S.live&&P.find(m=>m.id===S.live.id),m=L||P[0];let h;
+  if(S.ann&&Date.now()-S.ann.n<15000&&!L){h=`<div class="onair">SORTEO EN VIVO</div><div class="tvann">${S.ann.t}</div><div class="tvgr">${(S.groups||[]).filter(g=>g.ids.length).map(g=>`<div><h2>${g.name}</h2>${g.ids.map(i=>`<p>${shield(getP(i)?.club,30)} ${getP(i)?.name}</p>`).join('')}</div>`).join('')}</div>`;}
+  else{const n=P.filter(x=>x!==m)[0],news=$('news').children,l=ads(),k=Math.floor(tvT/10);
+    h=(m?`<div class="onair">${L?'EN VIVO':'PRÓXIMO PARTIDO'}</div><div class="board">${side(getP(m.a),130)}<span class="sep">${L?(S.live.lvA||0)+' - '+(S.live.lvB||0):'VS'}</span>${side(getP(m.b),130)}</div>`:'<div class="onair">NO QUEDAN PARTIDOS</div>')+
+    (S.matches.length?`<table><tr><th>#</th><th>Equipo</th><th>PJ</th><th>DG</th><th>PTS</th></tr>${table().map((r,i)=>`<tr><td>${i+1}</td><td>${r.p.name}</td><td>${r.pj}</td><td>${r.dg}</td><td>${r.pts}</td></tr>`).join('')}</table>`:'')+
+    (n?`<div class="tvnext">Próximo: <b>${getP(n.a).name}</b> vs <b>${getP(n.b).name}</b></div>`:'')+
+    `<div class="tvfoot">${news.length?`<span>${news[(k*7+3)%news.length].querySelector('.txt').textContent}</span>`:''}${l.length?`<img src="${l[(k*5+1)%l.length]}">`:''}</div>`;}
+  if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}};
+const _tvm=tvMode;tvMode=function(){if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));_tvm();};
+let annSeen=null;const _rfT=refresh;refresh=function(){_rfT();const n=S.ann?.n||0;if(annSeen!==null&&n>annSeen&&!SYNC.admin&&$('tv'))say(S.ann.t);annSeen=n;tvDraw();};SYNC.onChange=refresh;
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
