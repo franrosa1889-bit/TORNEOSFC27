@@ -165,6 +165,8 @@ th{position:sticky;top:0}table{font-variant-numeric:tabular-nums}tbody tr:hover,
 #syncBox{display:flex;gap:8px;align-items:center;margin-left:auto}#netState{font-size:.8rem;color:#c9d6ea}#lock{background:transparent;border:1px solid #3a4d7a;color:#fff;border-radius:4px;padding:6px 10px;cursor:pointer;opacity:.8}
 body.viewer .btn:not(.ok),body.viewer label.btn,body.viewer details,body.viewer input[type=file],body.viewer .tab:nth-of-type(9){display:none!important}
 body.viewer .sec input,body.viewer .sec textarea,body.viewer .sec select:not(#h1):not(#h2),body.viewer header input,body.viewer #tTitle,body.viewer .sec label{pointer-events:none}
+.dbgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.dbcard{cursor:pointer;background:#06112b;border:1px solid #2b4076;padding:10px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}.dbcard.on{border-color:#cdb06a;background:#0e2358}
+.dbf{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;object-fit:cover;border:2px solid #cdb06a;font-weight:800}.dbbar{width:100%;height:5px;background:#1d2c50}.dbbar i{display:block;height:100%;background:#cdb06a}.prof{text-align:center;margin-top:18px}
 </style>
 </head>
 <body>
@@ -1247,7 +1249,7 @@ function markAllowed(){document.querySelectorAll('.btn:not(.ok)').forEach(b=>{if
 new MutationObserver(markAllowed).observe(document.body,{childList:true,subtree:true});
 function paintAdmin(){document.body.classList.toggle('viewer',!SYNC.admin);$('lock').textContent=SYNC.admin?'🔓 Admin':'🔒';markAllowed();}
 function toggleAdmin(){if(!SYNC.admin){const v=prompt('PIN de administrador:');if(v===null)return;if(v!==PIN)return alert('PIN incorrecto.');}
-  SYNC.admin=!SYNC.admin;try{sessionStorage.setItem('fc27_admin',SYNC.admin?'1':'0');}catch(e){}paintAdmin();if(SYNC.ready)refresh();alert(SYNC.admin?'Modo Admin activado.':'Modo Espectador.');}
+  SYNC.admin=!SYNC.admin;try{sessionStorage.setItem('fc27_admin',SYNC.admin?'1':'0');}catch(e){}paintAdmin();lastParty=S.partied;if(SYNC.ready)refresh();alert(SYNC.admin?'Modo Admin activado.':'Modo Espectador.');}
 let first=true,lastAnn=0,lastParty=null,lastLive=null;
 const curTab=()=>Math.max(0,[...document.querySelectorAll('.tab')].findIndex(t=>t.classList.contains('active')));
 function refresh(){let tab=curTab();
@@ -1260,7 +1262,7 @@ function refresh(){let tab=curTab();
   if(tab!==3)goTab(tab);
   if(S.ann&&S.ann.n!==lastAnn){lastAnn=S.ann.n;if(!SYNC.admin){alert(S.ann.t);if($('bubble'))$('bubble').textContent=S.ann.t;}}
   if(S.partied&&S.partied!==lastParty){lastParty=S.partied;const c=champOf(S);if(!SYNC.admin&&c)party(c);}
-  if(!SYNC.admin)follow(tab);status();heads();}
+  if(!S.partied)$('party')?.remove();if(!SYNC.admin)follow(tab);status();heads();}
 /* marcador en vivo */
 function follow(tab){const L=S.live,m=L&&listOf(L.type).find(x=>x.id===L.id);
   if(!m||m.done){lastLive=null;$('liveBox').innerHTML='<div class="after">No hay ningún partido en vivo en este momento.</div>';if(tab===3)goTab(3);return;}
@@ -1279,6 +1281,44 @@ openH=function(id){const e=hist().find(x=>x.id===id);if(!e||!confirm('Se reempla
   e.state.players.forEach(p=>{const j=lib().find(x=>same(x.name,p.name));if(j){p.p1=p.p1||j.p1;p.p2=p.p2||j.p2;}});localStorage.setItem(KEY,JSON.stringify(e.state));refresh();goTab(2);};
 SYNC.onStatus=(s,msg)=>{const e=$('netState');e.textContent=s==='on'?'● En vivo':s==='off'?'○ Sin conexión':'⚠ Error';e.title=msg||'';if(s==='error')alert(/permission/i.test(msg)?'Firebase rechazó el acceso: revisá las reglas de la base de datos.':msg);};
 SYNC.onChange=refresh;paintAdmin();SYNC.start();
+/* nuevo torneo conservando participantes */
+function newTournament(){if(!SYNC.admin)return;
+  if(!confirm('¿Crear un torneo nuevo con los mismos participantes? El actual se cierra en todos los celulares; los resultados ya cargados quedan en Historial.'))return;
+  saveState();const n=JSON.parse(DEF),old=JSON.parse(JSON.stringify(S));
+  ['matches','koMatches','silver','silverBye','koPool','koDone','koDrawn','groups','pots','tid','partied','live','liveRef','ann'].forEach(k=>delete old[k]);
+  Object.assign(n,old);n.players.forEach(p=>{p.y=0;p.r=0;p.susp=false;p.rr=false;});
+  localStorage.setItem(KEY,JSON.stringify(n));document.querySelectorAll('.champ-box').forEach(e=>{e.style.display='none';e.innerHTML='';});refresh();goTab(0);
+  alert('Torneo nuevo listo con '+n.players.length+' participantes.');}
+document.querySelector('[onclick="resetAll()"]').insertAdjacentHTML('beforebegin','<button class="btn" type="button" onclick="newTournament()">Nuevo torneo</button>');
+/* base de jugadores */
+document.querySelector('.tabs').insertAdjacentHTML('beforeend','<button class="tab" onclick="goTab(9)">Jugadores</button>');
+$('sec8').insertAdjacentHTML('afterend','<div class="sec" id="sec9"><div class="card"><h3>Jugadores</h3><div id="dbBox" style="margin-top:10px"></div></div></div>');
+let dbSel='';
+const people=(p,mode)=>{const n=p.name.split(/\s+y\s+/i);return n.length===2?[[n[0],p.p1],[n[1],p.p2]]:[[p.name,p.p1||p.p2]];};
+function playersDB(){const D={},seen=new Set(),f=out();
+  const get=(n,ph)=>{if(/^\s*(Pareja|Jugador) \d+\s*$/.test(n)&&!ph)return null;const d=D[nk(n)]||(D[nk(n)]={n:n.trim(),photo:'',t:[],tit:0,pj:0,g:0,e:0,pp:0,gf:0,gc:0,clubs:{},vs:{}});if(ph&&!d.photo)d.photo=ph;return d;};
+  lib().forEach(e=>people(e,/\s+y\s+/i.test(e.name)?'parejas':'').forEach(([n,ph])=>get(n,ph)));
+  hist().forEach(e=>{const st=e.state,k=keyOf(st);if(seen.has(k)||f.includes(k))return;seen.add(k);const ms=[...st.matches,...st.koMatches,...(st.silver||[])].filter(m=>m.done);if(!ms.length)return;const champ=champOf(st);
+    st.players.forEach(p=>{const j=lib().find(x=>same(x.name,p.name))||{};people({name:p.name,p1:p.p1||j.p1,p2:p.p2||j.p2},st.playMode).forEach(([n,ph])=>{const d=get(n,ph);if(!d)return;
+      d.t.push({name:e.name||st.title,date:e.date,champ:champ===p.id,club:p.club,with:p.name});if(champ===p.id)d.tit++;if(p.club)d.clubs[p.club]=(d.clubs[p.club]||0)+1;
+      ms.filter(m=>m.a===p.id||m.b===p.id).forEach(m=>{const h=m.a===p.id,x=h?m.ga:m.gb,y=h?m.gb:m.ga,r=st.players.find(q=>q.id===(h?m.b:m.a))?.name||'?';d.pj++;d.gf+=x;d.gc+=y;x>y?d.g++:x<y?d.pp++:d.e++;const v=d.vs[r]||(d.vs[r]=[0,0]);if(x>y)v[0]++;if(x<y)v[1]++;});});});});
+  return D;}
+const face=(d,s)=>d.photo?`<img class="dbf" src="${d.photo}" style="width:${s}px;height:${s}px">`:`<span class="dbf" style="width:${s}px;height:${s}px">${ini(d.n)}</span>`;
+function renderDB(){const D=playersDB(),l=Object.values(D).sort((a,b)=>b.t.length-a.t.length||b.tit-a.tit||a.n.localeCompare(b.n));
+  if(!l.length){$('dbBox').innerHTML='Todavía no hay jugadores. Aparecen cuando juegan partidos o los guardás.';return;}
+  const max=Math.max(1,l[0].t.length),d=D[dbSel];let detail='';
+  if(d){const top=(o,f)=>Object.entries(o).sort(f)[0];const club=top(d.clubs,(a,b)=>b[1]-a[1]),vic=top(d.vs,(a,b)=>b[1][0]-a[1][0]),neg=top(d.vs,(a,b)=>b[1][1]-a[1][1]),pc=x=>d.pj?(x/d.pj).toFixed(1):0;
+    const box=(t,v)=>`<div class="rec"><small>${t}</small><b>${v}</b></div>`;
+    detail=`<div class="prof">${face(d,120)}<h3>${d.n}</h3></div><div class="recs">${box('Torneos',d.t.length)}${box('Títulos',d.tit)}${box('Partidos (G-E-P)',`${d.pj} (${d.g}-${d.e}-${d.pp})`)}${box('Victorias',(d.pj?Math.round(100*d.g/d.pj):0)+'%')}${box('Goles a favor / en contra',d.gf+' / '+d.gc)}${box('Promedio por partido',pc(d.gf)+' / '+pc(d.gc))}${box('Club más usado',club?club[0]:'-')}${box('Su hijo',vic&&vic[1][0]?vic[0]+' ('+vic[1][0]+')':'-')}${box('Su bestia negra',neg&&neg[1][1]?neg[0]+' ('+neg[1][1]+')':'-')}</div>
+    <h3 style="margin:14px 0 6px">Torneos que jugó</h3><div style="overflow-x:auto"><table><tr><th>Fecha</th><th>Torneo</th><th>Jugó como</th><th>Club</th><th>Campeón</th></tr>${d.t.map(t=>`<tr><td>${t.date}</td><td>${t.name}</td><td>${t.with}</td><td>${t.club||'-'}</td><td>${t.champ?'🏆':'-'}</td></tr>`).join('')}</table></div>`;}
+  $('dbBox').innerHTML=`<div class="dbgrid">${l.map(p=>`<div class="dbcard${nk(p.n)===dbSel?' on':''}" data-k="${nk(p.n).replace(/"/g,'&quot;')}">${face(p,64)}<b>${p.n}</b><small>${p.t.length} torneo${p.t.length===1?'':'s'} · ${p.tit} 🏆</small><div class="dbbar"><i style="width:${100*p.t.length/max}%"></i></div></div>`).join('')}</div>${detail}`;}
+$('dbBox').addEventListener('click',e=>{const c=e.target.closest('.dbcard');if(c){dbSel=c.dataset.k;renderDB();}});
+const _gt9=goTab;goTab=function(i){_gt9(i);if(i===9)renderDB();};
+/* los jugadores de la base sirven para sortear parejas */
+pairChecks=function(){const on=new Set([...document.querySelectorAll('#pairSaved input:checked')].map(x=>x.value)),l=Object.values(playersDB()).filter(d=>!/\s+y\s+/i.test(d.n));
+  $('pairSaved').innerHTML=l.map(d=>`<label class="pill" style="display:inline-flex;gap:6px;margin:0 6px 6px 0"><input type="checkbox" value="${d.n.replace(/"/g,'&quot;')}" ${on.has(d.n)?'checked':''}>${face(d,30)} ${d.n}</label>`).join('')||'Todavía no hay jugadores en la base.';};
+const _p9=pairs;pairs=function(){const D=playersDB();_p9();S.players.forEach(p=>{const[a,b]=p.name.split(/\s+y\s+/i);if(b){p.p1=p.p1||D[nk(a)]?.photo||'';p.p2=p.p2||D[nk(b)]?.photo||'';}});saveState();renderRoster();};
+const _rf9=refresh;refresh=function(){_rf9();pairChecks();};SYNC.onChange=refresh;
 </script>
 </body>
 </html>
