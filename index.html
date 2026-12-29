@@ -188,6 +188,10 @@ body.viewer #sec0>:not(#summary){display:none!important}body:not(.viewer) #summa
 .fx.goal{background:#06112be6;color:#f4dc98}.fx.goal b{animation:shake .4s 5}.fx.yellow div,.fx.red div{padding:60px 40px;border-radius:18px;min-width:240px;animation:flip .6s}.fx.yellow div{background:#ffd400;color:#111}.fx.red div{background:#c8102e;color:#fff}.fx.yellow b,.fx.red b{font-size:3rem}
 @keyframes fxin{0%{opacity:0}10%,80%{opacity:1}100%{opacity:0}}@keyframes shake{25%{transform:rotate(-5deg) scale(1.1)}75%{transform:rotate(5deg)}}@keyframes flip{from{transform:rotateY(90deg) scale(.5)}}
 .tvtabs{display:flex;gap:16px;justify-content:center}.tvtabs>div{flex:1;min-width:0}@media(max-width:700px){.tvtabs{flex-direction:column;gap:4px}}
+.tally{font-weight:800}.tally i{display:inline-block;width:11px;height:15px;border-radius:2px;margin:0 4px -2px 6px}.tally i.y{background:#ffd400}.tally i.r{background:#c8102e}
+.wild{background:transparent!important;color:#d8c48e!important;border:1px solid #b59a5766;font-weight:500!important;animation:soft 1.6s ease-in}@keyframes soft{from{opacity:0}}
+.cruce{padding:8px;border:1px solid #2b4076;margin:6px 0;background:#06112b}
+@media(max-width:700px){body.draw header,body.draw #sec1 canvas.bowl,body.draw #sec1 .btn-d{display:none!important}body.draw{padding-bottom:56px}#sec1.active{gap:6px}#sec1 #hostImg{width:52px}#sec1 #bubble{font-size:.8rem;padding:5px 8px}#sec1 .cap-stage{height:54px!important;margin:2px 0}#sec1 .card{padding:6px!important}#sec1 h3{font-size:.85rem;margin:0 0 4px}#sec1 #groupsBox{gap:4px}#sec1 #groupsBox>*{padding:4px!important;margin:0}#sec1 #groupsBox .pill,#sec1 #groupsBox .row{padding:2px 4px!important;margin:1px 0;min-height:0}#sec1 #groupsBox img,#sec1 #groupsBox svg{width:16px!important;height:16px!important}#sec1 #groupsBox div{padding-top:2px!important;padding-bottom:2px!important;margin-top:1px!important;margin-bottom:1px!important;min-height:0!important}#sec1 #drawStageLbl{font-size:.7rem!important;margin-bottom:2px!important}#sec1 #btnDraw1{min-height:36px}}
 </style>
 </head>
 <body>
@@ -534,7 +538,7 @@ function pickImg(id,slot){
   };
   inp.click();
 }
-function addPlayer(){S.players.push({id:Date.now(),name:(S.playMode==='doubles'?'Pareja ':'Jugador ')+(S.players.length+1),club:'',p1:'',p2:'',y:0,r:0,susp:false});renderRoster();saveState();}
+function addPlayer(){let id=Date.now();while(S.players.some(p=>p.id===id))id++;S.players.push({id,name:(S.playMode==='doubles'?'Pareja ':'Jugador ')+(S.players.length+1),club:'',p1:'',p2:'',y:0,r:0,susp:false});renderRoster();saveState();}
 function delPlayer(id){if(S.players.length>2){S.players=S.players.filter(x=>x.id!==id);renderRoster();saveState();}}
 function updP(id,k,v){const p=getP(id);if(p){p[k]=v;saveState();}}
 
@@ -1422,7 +1426,7 @@ tvDraw=function(){const box=$('tvBody');if(!box)return;const P=[...S.matches,...
   if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}};
 const _tvm=tvMode;tvMode=function(){if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));_tvm();};
 let annSeen=null;const _rfT=refresh;refresh=function(){_rfT();const n=S.ann?.n||0;if(annSeen!==null&&n>annSeen&&!SYNC.admin&&$('tv'))say(S.ann.t);annSeen=n;tvDraw();};SYNC.onChange=refresh;
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 /* voz */
 const voices=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang)):[];
 function bestVoice(){const l=voices(),score=v=>(/(jorge|diego|juan|pablo|alvaro|álvaro|tom[aá]s|ra[uú]l|carlos|gerardo|male|hombre)/i.test(v.name)?8:0)-(/female|mujer|sabina|helena|monica|mónica|paulina|elena|laura|dalia/i.test(v.name)?9:0)+(/natural|neural|online|enhanced|premium/i.test(v.name)?5:0)+(/AR/.test(v.lang)?3:/US|419|MX/.test(v.lang)?2:0);
@@ -1464,6 +1468,43 @@ const tvWild=m=>m&&(m.wa||m.wb)?`<div class="wild">Comodines · ${getP(m.a).name
 const _rfV=refresh;refresh=function(){_rfV();S.players.forEach(p=>p.susp=false);summary();fx();};SYNC.onChange=refresh;
 const _gtV=goTab;goTab=function(i){_gtV(i);document.body.classList.toggle('draw',i===1);if(i===0)summary();};
 summary();
+/* sin internet: aviso de estado */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.match('index.html')).then(r=>{if(r)$('offState').textContent='✓ Lista sin internet';}).catch(()=>{$('offState').textContent='⚠ Falta sw.js';});}
+$('syncBox').insertAdjacentHTML('afterbegin','<span id="offState" style="font-size:.75rem;color:#c9d6ea"></span><button class="btn ok" type="button" onclick="soundOn()">🔊 Sonido</button>');
+/* voz y sonido en el celular */
+let unlocked=false;
+function unlock(){try{ac=ac||new AudioContext();ac.resume();}catch(e){}if(!unlocked&&window.speechSynthesis){unlocked=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}}
+addEventListener('pointerdown',unlock,true);
+function soundOn(){unlock();store('fc27_voz','1');say('Sonido activado');sound(true);}
+say=function(t){if(cfg('voz','1')!=='1'||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(phrase(t)),v=bestVoice();if(v){u.voice=v;u.lang=v.lang;}else u.lang='es-US';u.pitch=.95;
+  if(speechSynthesis.speaking)speechSynthesis.cancel();setTimeout(()=>{speechSynthesis.resume();speechSynthesis.speak(u);},120);};
+/* sonido de gol más tranquilo */
+sound=function(goal){if(!ac)return;const t=ac.currentTime;(goal?[[523,0,.5],[659,.14,.5],[784,.28,.9]]:[[1500,0,.15],[1500,.22,.3]]).forEach(([f,at,d])=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.001,t+at);g.gain.linearRampToValueAtTime(goal?.09:.06,t+at+.03);g.gain.exponentialRampToValueAtTime(.001,t+at+d);o.connect(g).connect(ac.destination);o.start(t+at);o.stop(t+at+d);});};
+/* grupo y tarjetas en el partido en vivo */
+const grp=m=>S.compFormat==='copa'&&S.matches.includes(m)?S.groups.find(g=>g.ids.includes(m.a))?.name||'':'';
+const tally=p=>p.y||p.r?`<span class="tally">${p.y?`<i class="y"></i>${p.y}`:''}${p.r?` <i class="r"></i>${p.r}`:''}</span>`:'';
+function decorate(box,m){box.querySelectorAll('.board .side').forEach((s,k)=>{if(!s.querySelector('.tally'))s.insertAdjacentHTML('beforeend',tally(getP(k?m.b:m.a)));});}
+const _olG=openLive;openLive=function(t,i){_olG(t,i);const m=listOf(t).find(x=>x.id===i);if(!m)return;const o=$('liveBox').querySelector('.onair'),g=grp(m);if(o&&g)o.textContent+=' · '+g;decorate($('liveBox'),m);};
+const _ac4=addCard;addCard=function(id,type){_ac4(id,type);const r=S.liveRef,m=r&&listOf(r.type).find(x=>x.id===r.id);if(m){$('liveBox').querySelectorAll('.tally').forEach(e=>e.remove());decorate($('liveBox'),m);}};
+/* tele: cruces de eliminación */
+let koSeen=null,koNew=[],koAt=0;
+const bracket=()=>{const R=[...new Set(S.koMatches.map(m=>m.round))];return`<div class="tvtabs">${R.map(r=>`<div><h2>${r}</h2>${S.koMatches.filter(m=>m.round===r).map(m=>`<p class="cruce">${getP(m.a)?.name} <b>${m.done?m.ga+' - '+m.gb:'vs'}</b> ${getP(m.b)?.name}</p>`).join('')}</div>`).join('')}</div>`;};
+const _tt=tvTables;tvTables=function(){return S.koMatches.length?bracket():_tt();};
+const _tvd=tvDraw;tvDraw=function(){const box=$('tvBody');if(!box)return;const ids=S.koMatches.map(m=>m.id);
+  if(koSeen){const nw=S.koMatches.filter(m=>!koSeen.includes(m.id));if(nw.length){koNew=nw;koAt=Date.now();say(`Se vienen los cruces de ${nw[0].round}. `+nw.map(m=>`${getP(m.a)?.name} contra ${getP(m.b)?.name}`).join('. '));}}koSeen=ids;
+  const L=S.live&&[...S.matches,...S.koMatches].find(m=>m.id===S.live.id&&!m.done);
+  if(!L&&Date.now()-koAt<14000){const h=`<div class="onair">${koNew[0].round}</div>${koNew.map(m=>`<div class="tvann">${getP(m.a)?.name} vs ${getP(m.b)?.name}</div>`).join('')}`;if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}return;}
+  _tvd();const m=L||[...S.matches,...S.koMatches].find(x=>!x.done),key=box.dataset.h;
+  if(m){decorate(box,m);const o=box.querySelector('.onair'),tag=grp(m)||(S.koMatches.includes(m)?m.round:'');if(o&&tag&&!o.textContent.includes(tag))o.textContent+=' · '+tag;}
+  else if(S.matches.length&&!S.koMatches.length&&S.compFormat!=='torneo'){const o=box.querySelector('.onair');if(o)o.textContent='FASE DE GRUPOS TERMINADA · SE VIENEN LOS CRUCES';}};
+/* los espectadores siguen al admin */
+const announceView=()=>{if(SYNC.admin&&SYNC.ready){S.view={t:curTab(),n:Date.now()};saveState();}};
+const _sa4=startAction;startAction=function(){_sa4();announceView();};
+const _bf4=buildFixture;buildFixture=function(){_bf4();announceView();};
+let viewSeen=null;const _rf4b=refresh;refresh=function(){_rf4b();const n=S.view?.n||0;
+  if(!SYNC.admin){const drawing=viewSeen===null&&S.view?.t===1&&!S.matches.length;if(drawing||(viewSeen!==null&&n>viewSeen))goTab(S.view.t);if(S.ann&&$('pap1'))$('pap1').textContent=S.ann.t.replace(/^¡SABOTAJE! /,'');}
+  viewSeen=n;};SYNC.onChange=refresh;
 </script>
 </body>
 </html>
