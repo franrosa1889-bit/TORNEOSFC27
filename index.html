@@ -1363,6 +1363,7 @@ const people=(p,mode)=>{const n=p.name.split(/\s+y\s+/i);return n.length===2?[[n
 function playersDB(){const D={},seen=new Set(),f=out();
   const get=(n,ph)=>{if(/^\s*(Pareja|Jugador) \d+\s*$/.test(n)&&!ph)return null;const d=D[nk(n)]||(D[nk(n)]={n:n.trim(),photo:'',t:[],tit:0,pj:0,g:0,e:0,pp:0,gf:0,gc:0,clubs:{},vs:{}});if(ph&&!d.photo)d.photo=ph;return d;};
   lib().forEach(e=>people(e,/\s+y\s+/i.test(e.name)?'parejas':'').forEach(([n,ph])=>get(n,ph)));
+  if(typeof SALA!=='undefined'&&SALA.rawUsers)Object.values(SALA.rawUsers()).forEach(u=>{if(u&&u.name)get(u.name,'');});
   hist().forEach(e=>{const st=e.state,k=keyOf(st);if(seen.has(k)||f.includes(k))return;seen.add(k);const ms=[...st.matches,...st.koMatches,...(st.silver||[])].filter(m=>m.done);if(!ms.length)return;const champ=champOf(st);
     st.players.forEach(p=>{const j=lib().find(x=>same(x.name,p.name))||{};people({name:p.name,p1:p.p1||j.p1,p2:p.p2||j.p2},st.playMode).forEach(([n,ph])=>{const d=get(n,ph);if(!d)return;
       d.t.push({name:e.name||st.title,date:e.date,champ:champ===p.id,club:p.club,with:p.name});if(champ===p.id)d.tit++;if(p.club)d.clubs[p.club]=(d.clubs[p.club]||0)+1;
@@ -1632,6 +1633,8 @@ const _rf8=refresh;refresh=function(){_rf8();checkEnd();};SYNC.onChange=refresh;
 body.viewer .admin-only{display:none!important}
 body.viewer #sec10 .sala-open input,body.viewer #sec10 .sala-open select,body.viewer #sec10 .sala-open textarea,body.viewer #sec10 .sala-open label{pointer-events:auto!important;border-color:#2b4076!important;color:#fff}
 body.viewer #sec10 .btn.ok{display:inline-block!important}
+#salaReqBanner{width:98%;max-width:1460px;margin:0 auto 10px;display:none;flex-direction:column;gap:8px}
+.sala-req-item{background:#12275a;border:2px solid #ffd700;border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .sala-top{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:#0a1b44;border:1px solid #b59a57;border-radius:10px;padding:14px;margin-bottom:14px}
 .sala-coins{font:900 1.4rem var(--ft),sans-serif;color:#ffd700}
 .sala-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
@@ -1654,6 +1657,8 @@ body.viewer #sec10 .btn.ok{display:inline-block!important}
 .badge-st{padding:2px 8px;border-radius:6px;font-size:.75rem;font-weight:800}
 .st-pre{background:#12275a;color:#6fb8ff}.st-in{background:#7d3440;color:#fff}.st-post{background:#1d2c50;color:#cbd5e1}
 .st-won{background:#14532d;color:#86efac}.st-lost{background:#450a0a;color:#fca5a5}
+.adm-box{background:#030b1f;border:1px solid #1d2c50;border-radius:8px;padding:12px;margin-bottom:14px}
+.quick-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 </style>
 
 <script>
@@ -1677,10 +1682,13 @@ const SALA=(function(){
     {id:'s6',name:'Limpiar 1 amarilla',price:120,desc:'Borra una tarjeta amarilla acumulada'}
   ];
   const fbKey=s=>(nk(s).replace(/[.#$\[\]\/]/g,'_'))||'anon';
+  const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   let db=null,subTab='matches',leagueFilter='all',espnEvents=[],loadingEspn=false,lastFetch=0;
-  let data={cfg:{...DEF_CFG},users:{},movs:{},bets:{},shop:null,bag:{},manual:{}};
+  let data={cfg:{...DEF_CFG},users:{},pendingUsers:{},movs:{},bets:{},shop:null,bag:{},manual:{}};
   let meUid=localStorage.getItem('fc27_sala_uid')||'',mePin=localStorage.getItem('fc27_sala_pin')||'';
-  let betDrafts={};
+  let betDrafts={},loginDraft={sel:'',custom:'',pin:''};
+  let adjUid='',adjAmt='100',adjWhy='',adjShowAll=false;
+  let betFilter='all',betUserFilter='all';
 
   function getDB(){
     if(db)return db;
@@ -1688,12 +1696,52 @@ const SALA=(function(){
     return db;
   }
 
+  function ensureInLib(name){
+    if(!SYNC.admin||!SYNC.ready)return false;
+    const t=(name||'').trim();
+    if(!t||/^(Pareja|Jugador)\s+\d+$/i.test(t))return false;
+    const l=lib();
+    if(l.some(x=>same(x.name,t)))return true;
+    l.push({name:t,p1:'',p2:''});
+    store(JK,JSON.stringify(l));
+    renderLib();
+    if(curTab()===9)renderDB();
+    return true;
+  }
+
+  function syncNewUsers(){
+    if(!SYNC.admin||!SYNC.ready||!db)return;
+    Object.entries(data.users).forEach(([uid,u])=>{
+      if(u&&u.syncLib&&u.name){
+        if(ensureInLib(u.name))db.ref('sala/users/'+uid+'/syncLib').remove();
+      }
+    });
+  }
+
+  function renderPendingBanner(){
+    let ban=$('salaReqBanner');
+    if(!ban&&$('status')){$('status').insertAdjacentHTML('afterend','<div id="salaReqBanner"></div>');ban=$('salaReqBanner');}
+    if(!ban)return;
+    const reqs=SYNC.admin?Object.entries(data.pendingUsers||{}).filter(([,u])=>u&&!u.rejected):[];
+    if(!reqs.length){ban.style.display='none';ban.innerHTML='';return;}
+    ban.style.display='flex';
+    ban.innerHTML=reqs.map(([uid,u])=>`<div class="sala-req-item">
+      <div>🔔 <b>Solicitud de nombre nuevo en Apuestas:</b> <span style="color:#ffd700;font-weight:900">${esc(u.name)}</span> quiere entrar y crearse en Jugadores.</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" type="button" style="background:#14532d;border-color:#22c55e;color:#fff" onclick="SALA.approvePending('${esc(uid)}')">✅ Aceptar</button>
+        <button class="btn btn-r" type="button" onclick="SALA.rejectPending('${esc(uid)}')">❌ Rechazar</button>
+      </div>
+    </div>`).join('');
+  }
+
   function attach(){
     if(!db)return;
     db.ref('sala').on('value',snap=>{
       const v=snap.val()||{};
+      const prevPend=Object.keys(data.pendingUsers||{}).filter(k=>data.pendingUsers[k]&&!data.pendingUsers[k].rejected);
       data.cfg=Object.assign({},DEF_CFG,v.cfg||{});
       data.users=v.users||{};
+      data.pendingUsers=v.pendingUsers||{};
       data.movs=v.movs||{};
       data.bets=v.bets||{};
       data.shop=v.shop||null;
@@ -1703,9 +1751,17 @@ const SALA=(function(){
         const initShop={};DEF_SHOP.forEach(it=>initShop[it.id]=it);
         db.ref('sala/shop').set(initShop);
       }
+      syncNewUsers();
+      const newReqs=Object.entries(data.pendingUsers).filter(([k,u])=>u&&!u.rejected&&!prevPend.includes(k));
+      if(SYNC.admin&&newReqs.length){
+        newReqs.forEach(([,u])=>alert(`🔔 "${u.name}" pide confirmación para entrar con nombre nuevo en Apuestas.`));
+      }
+      renderPendingBanner();
       settlePlayBets();
       settleEspnBets();
       if(curTab()===10)render();
+      else if(curTab()===9)renderDB();
+      else if(curTab()===0)pairChecks();
     },err=>{if(err&&/permission/i.test(err.message))alert('Firebase bloqueó la carpeta /sala. Revisá las reglas de la base.');});
   }
 
@@ -1729,17 +1785,28 @@ const SALA=(function(){
     return {uid:meUid,...u,bal:balanceOf(meUid)};
   }
 
+  function pendingState(){
+    if(!meUid)return null;
+    const p=data.pendingUsers[meUid];
+    if(!p||p.pin!==mePin)return null;
+    return {uid:meUid,...p};
+  }
+
   function login(){
     if(!getDB())return alert('Sin conexión a internet.');
-    const sel=$('salaUserSel')?.value,custom=($('salaNewName')?.value||'').trim();
+    const sel=$('salaUserSel')?.value??loginDraft.sel;
+    const custom=($('salaNewName')?.value??loginDraft.custom??'').trim();
     const name=custom||sel;
     if(!name)return alert('Elegí tu nombre o escribí uno nuevo.');
-    const pin=($('salaPinInp')?.value||'').trim();
+    const pin=($('salaPinInp')?.value??loginDraft.pin??'').trim();
     if(!/^\d{4}$/.test(pin))return alert('El PIN debe tener exactamente 4 números (ej: 1234).');
     const uid=fbKey(name),ex=data.users[uid];
     if(ex&&ex.pin&&ex.pin!==pin)return alert('PIN incorrecto para '+ex.name+'. Si lo olvidaste, pedile al Admin que lo blanquee.');
+
+    const isKnown=Boolean(ex)||knownNames().some(([k])=>k===uid);
     const saveSes=()=>{
       meUid=uid;mePin=pin;
+      loginDraft={sel:'',custom:'',pin:''};
       localStorage.setItem('fc27_sala_uid',uid);localStorage.setItem('fc27_sala_pin',pin);
       db.ref('sala/movs/init_'+uid).transaction(cur=>{
         if(cur)return;
@@ -1747,13 +1814,55 @@ const SALA=(function(){
       });
       render();
     };
+
+    if(!isKnown&&!SYNC.admin){
+      db.ref('sala/pendingUsers/'+uid).set({name,pin,requestedAt:Date.now(),rejected:false}).then(()=>{
+        meUid=uid;mePin=pin;
+        loginDraft={sel:'',custom:'',pin:''};
+        localStorage.setItem('fc27_sala_uid',uid);localStorage.setItem('fc27_sala_pin',pin);
+        render();
+        alert('Solicitud enviada. Esperá que el Admin confirme tu nombre nuevo.');
+      });
+      return;
+    }
+
     if(!ex||!ex.pin){
-      db.ref('sala/users/'+uid).set({name:ex?.name||name,pin,createdAt:ex?.createdAt||Date.now()}).then(saveSes);
-    }else{saveSes();}
+      const uObj={name:ex?.name||name,pin,createdAt:ex?.createdAt||Date.now()};
+      if(!ensureInLib(uObj.name))uObj.syncLib=true;
+      db.ref('sala/users/'+uid).set(uObj).then(saveSes);
+    }else{
+      if(custom&&!ensureInLib(ex.name))db.ref('sala/users/'+uid+'/syncLib').set(true);
+      saveSes();
+    }
+  }
+
+  function approvePending(uid){
+    if(!SYNC.admin||!db)return;
+    const p=data.pendingUsers[uid];if(!p)return;
+    const updates={};
+    updates['users/'+uid]={name:p.name,pin:p.pin,createdAt:Date.now()};
+    if(!ensureInLib(p.name))updates['users/'+uid].syncLib=true;
+    if(!data.movs['init_'+uid]){
+      updates['movs/init_'+uid]={uid,amount:+data.cfg.initCoins||300,label:'Monedas iniciales de bienvenida',type:'init',ts:Date.now()};
+    }
+    updates['pendingUsers/'+uid]=null;
+    db.ref('sala').update(updates).then(()=>alert(`✅ "${p.name}" aceptado y agregado a Jugadores.`));
+  }
+
+  function rejectPending(uid){
+    if(!SYNC.admin||!db)return;
+    const p=data.pendingUsers[uid];if(!p)return;
+    db.ref('sala/pendingUsers/'+uid).update({rejected:true,rejectedAt:Date.now()}).then(()=>alert(`❌ Solicitud de "${p.name}" rechazada.`));
+  }
+
+  function clearPending(uid){
+    if(db&&uid)db.ref('sala/pendingUsers/'+uid).remove();
+    logout();
   }
 
   function logout(){
     meUid='';mePin='';
+    loginDraft={sel:'',custom:'',pin:''};
     localStorage.removeItem('fc27_sala_uid');localStorage.removeItem('fc27_sala_pin');
     render();
   }
@@ -1762,6 +1871,32 @@ const SALA=(function(){
     if(!SYNC.admin||!getDB())return;
     if(!confirm('¿Blanquear el PIN de '+(data.users[uid]?.name||uid)+'? Sus monedas quedan intactas.'))return;
     db.ref('sala/users/'+uid+'/pin').remove().then(()=>alert('PIN blanqueado. Ahora puede elegir uno nuevo.'));
+  }
+
+  function deleteUser(uid){
+    if(!SYNC.admin||!db)return;
+    const u=data.users[uid],name=u?.name||uid;
+    if(!confirm(`¿Eliminar a "${name}" de Apuestas?\nSe borrarán su usuario, monedas, apuestas y mochila de compras, y se quitará de "Participantes guardados" si estaba ahí.\n(Los torneos del Historial no se borran).`))return;
+    const updates={};
+    updates['users/'+uid]=null;
+    updates['pendingUsers/'+uid]=null;
+    Object.entries(data.movs).forEach(([k,m])=>{if(m&&m.uid===uid)updates['movs/'+k]=null;});
+    Object.entries(data.bets).forEach(([k,b])=>{if(b&&b.uid===uid)updates['bets/'+k]=null;});
+    Object.entries(data.bag).forEach(([k,g])=>{if(g&&g.uid===uid)updates['bag/'+k]=null;});
+    db.ref('sala').update(updates).then(()=>{
+      if(SYNC.ready){
+        const l=lib();
+        if(l.some(x=>same(x.name,name))){
+          store(JK,JSON.stringify(l.filter(x=>!same(x.name,name))));
+          renderLib();
+        }
+      }
+      if(meUid===uid)logout();
+      if(adjUid===uid)adjUid='';
+      if(betUserFilter===uid)betUserFilter='all';
+      if(curTab()===9)renderDB();
+      alert(`Usuario "${name}" eliminado.`);
+    });
   }
 
   const ymd=ms=>{const d=new Date(ms);return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');};
@@ -1800,7 +1935,6 @@ const SALA=(function(){
         parseEvents(j,lg).forEach(ev=>all.set(ev.id,ev));
       }catch(e){}
     }));
-    // Buscar partidos pendientes viejos fuera del rango
     const missed=Object.values(data.bets).filter(b=>b&&b.status==='pending'&&b.matchId.startsWith('espn_')&&!all.has(b.matchId)&&b.slug&&b.kickoff);
     const datesDone=new Set();
     await Promise.all(missed.map(async b=>{
@@ -1922,6 +2056,26 @@ const SALA=(function(){
     ]).then(()=>alert('¡Apuesta cargada! '+stake+' monedas a '+pickTxt+' (paga x'+mult+').'));
   }
 
+  function formatPick(b){
+    const parts=(b.matchLabel||'').split(' vs ');
+    const home=parts[0]||'Local',away=parts[1]||'Visitante';
+    if(b.pick==='1')return'Gana '+home;
+    if(b.pick==='2')return'Gana '+away;
+    if(b.pick==='X')return'Empate';
+    return`Exacto ${b.exA}-${b.exB}`;
+  }
+
+  function cancelBet(bid){
+    if(!SYNC.admin||!db)return;
+    const b=data.bets[bid];if(!b)return;
+    if(!confirm(`¿Anular la apuesta de ${b.userName} (${b.stake} 💰 a ${formatPick(b)} en ${b.matchLabel}) y devolverle las monedas?`))return;
+    const updates={};
+    updates['bets/'+bid]=null;
+    if(data.movs['bet_'+bid])updates['movs/bet_'+bid]=null;
+    else updates['movs/refund_'+bid]={uid:b.uid,amount:+b.stake||0,label:'Apuesta anulada: '+b.matchLabel,type:'bet',ts:Date.now()};
+    db.ref('sala').update(updates).then(()=>alert('Apuesta anulada y monedas devueltas.'));
+  }
+
   function buyItem(itemId){
     const u=currentUser();
     if(!u)return alert('Primero entrá con tu nombre y PIN arriba.');
@@ -1941,7 +2095,6 @@ const SALA=(function(){
     db.ref('sala/bag/'+buyId).update({used:true,usedAt:Date.now()});
   }
 
-  // Premios del Torneo de Play
   function lastPlaceIds(st){
     const champ=champOf(st);if(!champ)return[];
     const koIds=new Set((st.koMatches||[]).flatMap(m=>[m.a,m.b]));
@@ -1999,7 +2152,6 @@ const SALA=(function(){
     settlePlayBets();
   }
 
-  // Admin Tienda & Config
   function saveCfg(){
     if(!SYNC.admin||!db)return;
     const g=i=>+($(i)?.value||0);
@@ -2031,14 +2183,32 @@ const SALA=(function(){
     db.ref('sala/shop/'+id).remove();
   }
 
-  function adjustCoins(){
+  function adjustCoins(sign){
     if(!SYNC.admin||!db)return;
-    const uid=$('adjUid')?.value,amt=+($('adjAmt')?.value||0),why=($('adjWhy')?.value||'').trim()||'Ajuste del Admin';
-    if(!uid||!amt)return alert('Elegí jugador y cantidad distinta de 0.');
+    const uid=$('adjUid')?.value||adjUid;
+    const raw=Math.abs(+$('adjAmt')?.value||+adjAmt||0);
+    if(!uid||!raw)return alert('Elegí jugador y una cantidad mayor a 0.');
+    const amt=(sign<0?-1:1)*raw;
+    const names=knownNames();
+    const uName=data.users[uid]?.name||names.find(([k])=>k===uid)?.[1]||uid;
+    const why=($('adjWhy')?.value??adjWhy??'').trim()||(amt>0?'Bono del Admin':'Descuento del Admin');
     const id='adj_'+Date.now();
-    db.ref('sala/movs/'+id).set({uid,amount:amt,label:why,type:'adj',ts:Date.now()}).then(()=>{
-      $('adjAmt').value='';$('adjWhy').value='';alert('Monedas actualizadas.');
+    const updates={};
+    if(!data.users[uid])updates['users/'+uid]={name:uName,createdAt:Date.now()};
+    updates['movs/'+id]={uid,userName:uName,amount:amt,label:why,type:'adj',ts:Date.now()};
+    db.ref('sala').update(updates).then(()=>{
+      adjWhy='';
+      if($('adjWhy'))$('adjWhy').value='';
+      alert(`${amt>0?'Se dieron +':'Se quitaron '}${raw} monedas a ${uName}.`);
     });
+  }
+
+  function delAdj(id){
+    if(!SYNC.admin||!db)return;
+    const m=data.movs[id];if(!m)return;
+    const uName=m.userName||data.users[m.uid]?.name||m.uid;
+    if(!confirm(`¿Eliminar este movimiento (${m.amount>=0?'+':''}${m.amount} 💰 de ${uName})? El saldo se recalcula solo.`))return;
+    db.ref('sala/movs/'+id).remove();
   }
 
   function addManualMatch(){
@@ -2068,34 +2238,50 @@ const SALA=(function(){
     return new Date(ms).toLocaleString('es-AR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
   }
 
+  function fmtDateTime(ms){
+    if(!ms)return'-';
+    return new Date(ms).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+  }
+
   function render(){
     const box=$('sec10');if(!box)return;
     getDB();
-    const u=currentUser(),names=knownNames(),c=data.cfg;
-    const loginBar=u?`
-      <div class="sala-top">
+    const u=currentUser(),pend=pendingState(),names=knownNames(),c=data.cfg;
+    let loginBar='';
+    if(u){
+      loginBar=`<div class="sala-top">
         <div>
           <div style="font-size:.8rem;color:#9fb2d8">CONECTADO COMO</div>
-          <b style="font-size:1.3rem">${u.name}</b>
+          <b style="font-size:1.3rem">${esc(u.name)}</b>
         </div>
         <div style="text-align:center">
           <div class="sala-coins">💰 ${u.bal} monedas</div>
           <div style="font-size:.78rem;color:#9fb2d8">Ganar Play: +${c.winCoins} · Empate: +${c.drawCoins} · Perder: +${c.lossCoins} · Campeón: +${c.champCoins} · Último: +${c.lastCoins}</div>
         </div>
         <button class="btn ok" type="button" onclick="SALA.logout()">Cambiar usuario</button>
-      </div>`:`
-      <div class="sala-top sala-open">
+      </div>`;
+    }else if(pend){
+      loginBar=pend.rejected?`<div class="sala-top sala-open" style="border-color:#ef4444">
+        <div><b style="color:#fca5a5">❌ El Admin no aceptó el nombre "${esc(pend.name)}".</b><div style="font-size:.84rem;color:#cbd5e1">Seguramente ya estás en la lista desplegable o hubo un error al escribirlo.</div></div>
+        <button class="btn ok" type="button" onclick="SALA.clearPending('${esc(pend.uid)}')">Elegir otro nombre</button>
+      </div>`:`<div class="sala-top sala-open" style="border-color:#ffd700">
+        <div><b style="color:#ffd700">⏳ Solicitud enviada para "${esc(pend.name)}"</b><div style="font-size:.84rem;color:#cbd5e1">Esperando que el Administrador acepte tu nombre nuevo...</div></div>
+        <button class="btn ok" type="button" onclick="SALA.clearPending('${esc(pend.uid)}')">Cancelar y elegir otro</button>
+      </div>`;
+    }else{
+      loginBar=`<div class="sala-top sala-open">
         <div style="flex:1;min-width:220px">
           <b style="color:#ffd700">Entrá con tu nombre y tu PIN de 4 números</b>
-          <div style="font-size:.82rem;color:#9fb2d8">Si es tu primera vez, el PIN que pongas queda guardado y arrancás con ${c.initCoins} monedas.</div>
+          <div style="font-size:.82rem;color:#9fb2d8">Si es tu primera vez, el PIN que pongas queda guardado y arrancás con ${c.initCoins} monedas. Si ponés nombre nuevo, el Admin debe aceptarlo.</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <select id="salaUserSel"><option value="">-- Elegí tu nombre --</option>${names.map(([k,n])=>`<option value="${n.replace(/"/g,'&quot;')}">${n}${data.users[k]?.pin?' 🔒':''}</option>`).join('')}</select>
-          <input id="salaNewName" type="text" placeholder="O nombre nuevo" style="width:135px">
-          <input id="salaPinInp" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 núm)" style="width:105px">
+          <select id="salaUserSel" onchange="SALA.setLogin('sel',this.value)"><option value="">-- Elegí tu nombre --</option>${names.map(([k,n])=>`<option value="${esc(n)}" ${loginDraft.sel===n?'selected':''}>${esc(n)}${data.users[k]?.pin?' 🔒':''}</option>`).join('')}</select>
+          <input id="salaNewName" type="text" value="${esc(loginDraft.custom)}" oninput="SALA.setLogin('custom',this.value)" placeholder="O nombre nuevo" style="width:135px">
+          <input id="salaPinInp" type="password" inputmode="numeric" maxlength="4" value="${esc(loginDraft.pin)}" oninput="SALA.setLogin('pin',this.value)" placeholder="PIN (4 núm)" style="width:105px">
           <button class="btn ok" type="button" style="background:#b59a57;color:#06112b" onclick="SALA.login()">Entrar</button>
         </div>
       </div>`;
+    }
 
     const tabs=`<div class="sala-tabs">
       ${[['matches','⚽ Partidos y Apuestas'],['shop','🛒 Tienda de Ventajas'],['my','📜 Mis Apuestas y Ranking'],['admin','⚙️ Admin Sala']].map(([k,t])=>
@@ -2111,7 +2297,7 @@ const SALA=(function(){
       body=`<div class="sala-filters">
         <button class="btn ok" type="button" onclick="SALA.fetchESPN(true)">${loadingEspn?'Cargando...':'🔄 Actualizar partidos'}</button>
         <button class="sala-tab ok ${leagueFilter==='all'?'on':''}" type="button" onclick="SALA.setLeague('all')">Todos (${evs.length})</button>
-        ${lgSet.map(l=>`<button class="sala-tab ok ${leagueFilter===l?'on':''}" type="button" onclick="SALA.setLeague('${l.replace(/'/g,"\\'")}')">${l}</button>`).join('')}
+        ${lgSet.map(l=>`<button class="sala-tab ok ${leagueFilter===l?'on':''}" type="button" onclick="SALA.setLeague('${esc(l)}')">${esc(l)}</button>`).join('')}
       </div>
       <div style="font-size:.8rem;color:#9fb2d8;margin-bottom:10px">Cuotas fijas: Ganador <b>x${c.oddWin}</b> · Empate <b>x${c.oddDraw}</b> · Resultado Exacto <b>x${c.oddExact}</b> (marcador oficial del partido). Las apuestas cierran apenas arranca el partido.</div>
       <div class="sala-grid">${shown.length?shown.map(ev=>{
@@ -2121,13 +2307,13 @@ const SALA=(function(){
         const stTxt=ev.state==='in'?'🔴 EN VIVO':ev.state==='post'?'FINALIZADO':(open?'ABIERTA':'CERRADA');
         const myBetsOn=u?Object.values(data.bets).filter(b=>b&&b.uid===u.uid&&b.matchId===ev.id):[];
         return`<div class="bet-card ${open?'open':''} sala-open">
-          <div class="bet-head"><span>${ev.league}</span><span>${fmtTime(ev.kickoff)}</span><span class="badge-st ${stCls}">${stTxt}</span></div>
+          <div class="bet-head"><span>${esc(ev.league)}</span><span>${fmtTime(ev.kickoff)}</span><span class="badge-st ${stCls}">${stTxt}</span></div>
           <div class="bet-teams">
-            <div class="bet-team">${ev.homeLogo?`<img src="${ev.homeLogo}" alt="">`:''}<span>${ev.home}</span></div>
+            <div class="bet-team">${ev.homeLogo?`<img src="${ev.homeLogo}" alt="">`:''}<span>${esc(ev.home)}</span></div>
             <div class="bet-score">${ev.ga!==null?`${ev.ga} - ${ev.gb}`:'VS'}</div>
-            <div class="bet-team">${ev.awayLogo?`<img src="${ev.awayLogo}" alt="">`:''}<span>${ev.away}</span></div>
+            <div class="bet-team">${ev.awayLogo?`<img src="${ev.awayLogo}" alt="">`:''}<span>${esc(ev.away)}</span></div>
           </div>
-          ${ev.statusText&&ev.state!=='pre'?`<div style="text-align:center;font-size:.75rem;color:#9fb2d8">${ev.statusText}</div>`:''}
+          ${ev.statusText&&ev.state!=='pre'?`<div style="text-align:center;font-size:.75rem;color:#9fb2d8">${esc(ev.statusText)}</div>`:''}
           ${open?`
             <div class="bet-picks">
               <button class="pick-btn ok ${d.pick==='1'?'sel':''}" type="button" onclick="SALA.setDraft('${ev.id}','pick','1')">Local (x${c.oddWin})</button>
@@ -2152,17 +2338,17 @@ const SALA=(function(){
       body=`<h3 style="margin-bottom:10px">Tienda de Ventajas</h3>
       <div class="shop-grid">${items.map(it=>`
         <div class="shop-item">
-          <div><b style="font-size:1.05rem;color:#f4dc98">${it.name}</b><p style="font-size:.84rem;color:#cbd5e1;margin-top:4px">${it.desc||''}</p></div>
+          <div><b style="font-size:1.05rem;color:#f4dc98">${esc(it.name)}</b><p style="font-size:.84rem;color:#cbd5e1;margin-top:4px">${esc(it.desc||'')}</p></div>
           <div style="display:flex;justify-content:space-between;align-items:center">
             <b style="color:#ffd700">💰 ${it.price}</b>
-            <button class="btn ok" type="button" style="background:#b59a57;color:#06112b" onclick="SALA.buyItem('${it.id}')">Comprar</button>
+            <button class="btn ok" type="button" style="background:#b59a57;color:#06112b" onclick="SALA.buyItem('${esc(it.id)}')">Comprar</button>
           </div>
         </div>`).join('')||'No hay ítems en la tienda.'}</div>
       <h3 style="margin:18px 0 8px">Mochila de Compras (para usar en la Play)</h3>
       <div>${bag.length?bag.map(([id,b])=>`
         <div class="row" style="justify-content:space-between">
-          <div><b>${b.userName}</b> compró <b>${b.itemName}</b> <small style="color:#9fb2d8">(${b.price} 💰 · ${new Date(b.boughtAt).toLocaleDateString('es-AR')})</small></div>
-          <div>${b.used?'<span class="badge-st st-post">✅ USADO</span>':`<span class="badge-st st-won">⏳ DISPONIBLE</span> <button class="btn admin-only" type="button" onclick="SALA.markUsed('${id}')">Marcar usado</button>`}</div>
+          <div><b>${esc(b.userName)}</b> compró <b>${esc(b.itemName)}</b> <small style="color:#9fb2d8">(${b.price} 💰 · ${new Date(b.boughtAt).toLocaleDateString('es-AR')})</small></div>
+          <div>${b.used?'<span class="badge-st st-post">✅ USADO</span>':`<span class="badge-st st-won">⏳ DISPONIBLE</span> <button class="btn admin-only" type="button" onclick="SALA.markUsed('${esc(id)}')">Marcar usado</button>`}</div>
         </div>`).join(''):'<p style="color:#9fb2d8">Nadie compró ventajas todavía.</p>'}</div>`;
     }else if(subTab==='my'){
       const rank=names.map(([uid,name])=>({uid,name:data.users[uid]?.name||name,bal:balanceOf(uid)})).sort((a,b)=>b.bal-a.bal);
@@ -2170,18 +2356,113 @@ const SALA=(function(){
       const myMovs=u?Object.values(data.movs).filter(m=>m&&m.uid===u.uid).sort((a,b)=>b.ts-a.ts).slice(0,35):[];
       body=`<h3 style="margin-bottom:8px">Ranking de Monedas</h3>
       <div style="overflow-x:auto;margin-bottom:18px"><table><tr><th>#</th><th style="text-align:left">Jugador</th><th>Monedas</th></tr>
-      ${rank.map((r,i)=>`<tr><td>${['🥇','🥈','🥉'][i]||i+1}</td><td style="text-align:left">${r.name}</td><td style="color:#ffd700">💰 ${r.bal}</td></tr>`).join('')}</table></div>
+      ${rank.map((r,i)=>`<tr><td>${['🥇','🥈','🥉'][i]||i+1}</td><td style="text-align:left">${esc(r.name)}</td><td style="color:#ffd700">💰 ${r.bal}</td></tr>`).join('')}</table></div>
       ${u?`<h3 style="margin-bottom:8px">Mis Apuestas (${myBets.length})</h3>
       ${myBets.map(b=>`<div class="row" style="justify-content:space-between">
-        <div><b>${b.matchLabel}</b> <small style="color:#9fb2d8">${b.league} · ${b.stake} 💰 a <b>${b.pick==='1'?'Local':b.pick==='2'?'Visitante':b.pick==='X'?'Empate':b.exA+'-'+b.exB}</b> (x${b.mult})</small></div>
+        <div><b>${esc(b.matchLabel)}</b> <small style="color:#9fb2d8">${esc(b.league)} · ${b.stake} 💰 a <b>${esc(formatPick(b))}</b> (x${b.mult})</small></div>
         <span class="badge-st ${b.status==='won'?'st-won':b.status==='lost'?'st-lost':'st-pre'}">${b.status==='won'?'GANADA +'+b.payout+' ('+b.finalScore+')':b.status==='lost'?'PERDIDA ('+b.finalScore+')':'⏳ PENDIENTE'}</span>
       </div>`).join('')||'<p style="color:#9fb2d8">Todavía no hiciste apuestas.</p>'}
       <h3 style="margin:18px 0 8px">Últimos movimientos de tu billetera</h3>
-      ${myMovs.map(m=>`<div class="row" style="justify-content:space-between"><span>${m.label}</span><b style="color:${m.amount>=0?'#86efac':'#fca5a5'}">${m.amount>=0?'+':''}${m.amount} 💰</b></div>`).join('')}`:'<p style="color:#9fb2d8">Entrá arriba con tu nombre y PIN para ver tus apuestas y movimientos.</p>'}`;
+      ${myMovs.map(m=>`<div class="row" style="justify-content:space-between"><span>${esc(m.label)}</span><b style="color:${m.amount>=0?'#86efac':'#fca5a5'}">${m.amount>=0?'+':''}${m.amount} 💰</b></div>`).join('')}`:'<p style="color:#9fb2d8">Entrá arriba con tu nombre y PIN para ver tus apuestas y movimientos.</p>'}`;
     }else if(subTab==='admin'&&SYNC.admin){
       const items=Object.values(data.shop||{});
       const mans=Object.entries(data.manual||{});
+      const pendReqs=Object.entries(data.pendingUsers||{}).filter(([,x])=>x&&!x.rejected);
+      const userList=Object.entries(data.users||{}).filter(([,x])=>x&&x.name).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+      const allBets=Object.entries(data.bets||{}).filter(([,b])=>b).sort((a,b)=>{
+        if((a[1].status==='pending')!==(b[1].status==='pending'))return a[1].status==='pending'?-1:1;
+        return(b[1].ts||0)-(a[1].ts||0);
+      });
+      const betUsers=[...new Map(allBets.map(([,b])=>[b.uid,b.userName||b.uid])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+      const shownBets=allBets.filter(([,b])=>(betFilter==='all'||b.status===betFilter)&&(betUserFilter==='all'||b.uid===betUserFilter));
+      const adjList=Object.entries(data.movs||{}).filter(([,m])=>m&&m.type==='adj').sort((a,b)=>(b[1].ts||0)-(a[1].ts||0));
+      const adjShown=adjShowAll?adjList:adjList.slice(0,25);
+      if(!adjUid||(!data.users[adjUid]&&!names.some(([k])=>k===adjUid)))adjUid=names[0]?.[0]||'';
+      const curAdjBal=adjUid?balanceOf(adjUid):0;
+
       body=`<div class="admin-only">
+        ${pendReqs.length?`<div class="adm-box" style="border-color:#ffd700">
+          <h3 style="color:#ffd700;margin-bottom:8px">Solicitudes de nombres nuevos (${pendReqs.length})</h3>
+          ${pendReqs.map(([uid,p])=>`<div class="row" style="justify-content:space-between">
+            <div><b>${esc(p.name)}</b> <small style="color:#9fb2d8">solicitó entrar (${fmtDateTime(p.requestedAt)})</small></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn" type="button" style="background:#14532d;border-color:#22c55e;color:#fff" onclick="SALA.approvePending('${esc(uid)}')">✅ Aceptar</button>
+              <button class="btn btn-r" type="button" onclick="SALA.rejectPending('${esc(uid)}')">❌ Rechazar</button>
+            </div>
+          </div>`).join('')}
+        </div>`:''}
+
+        <div class="adm-box">
+          <h3 style="margin-bottom:8px">Dar / Quitar monedas</h3>
+          <div class="row">
+            <select id="adjUid" onchange="SALA.setAdj('uid',this.value)" style="min-width:180px">
+              ${names.map(([k,n])=>`<option value="${esc(k)}" ${adjUid===k?'selected':''}>${esc(data.users[k]?.name||n)} (💰 ${balanceOf(k)})</option>`).join('')}
+            </select>
+            <span style="color:#ffd700;font-weight:800">Saldo: 💰 ${curAdjBal}</span>
+            <input id="adjAmt" type="number" min="1" value="${esc(adjAmt)}" oninput="SALA.setAdj('amt',this.value)" style="width:90px">
+            <div class="quick-pills">
+              ${[50,100,200,500,1000].map(q=>`<button class="btn btn-d" type="button" style="padding:4px 9px;min-height:30px;font-size:.8rem" onclick="SALA.setAdj('amt','${q}',true)">${q}</button>`).join('')}
+            </div>
+          </div>
+          <div class="row">
+            <input id="adjWhy" type="text" value="${esc(adjWhy)}" oninput="SALA.setAdj('why',this.value)" placeholder="Motivo (opcional, ej: Premio, Error, Deuda)" style="flex:1;min-width:180px">
+            <button class="btn" type="button" style="background:#14532d;border-color:#22c55e;color:#fff" onclick="SALA.adjustCoins(1)">➕ Dar monedas</button>
+            <button class="btn btn-r" type="button" onclick="SALA.adjustCoins(-1)">➖ Quitar monedas</button>
+          </div>
+          <div style="margin-top:10px">
+            <b style="font-size:.88rem;color:#d8c48e">Historial de monedas dadas y quitadas (${adjList.length})</b>
+            <div style="margin-top:6px;max-height:260px;overflow-y:auto">
+              ${adjShown.length?adjShown.map(([id,m])=>{
+                const pos=m.amount>=0,un=m.userName||data.users[m.uid]?.name||m.uid;
+                return`<div class="row" style="justify-content:space-between;padding:8px 12px;margin-bottom:6px">
+                  <div><small style="color:#9fb2d8">${fmtDateTime(m.ts)}</small> · <b>${esc(un)}</b> <small style="color:#cbd5e1">— ${esc(m.label||'')}</small></div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <b style="color:${pos?'#86efac':'#fca5a5'}">${pos?'+':''}${m.amount} 💰</b>
+                    <button class="btn btn-r" type="button" style="padding:2px 8px;min-height:28px;font-size:.75rem" title="Borrar movimiento" onclick="SALA.delAdj('${esc(id)}')">✕</button>
+                  </div>
+                </div>`;
+              }).join(''):'<p style="color:#9fb2d8;font-size:.85rem">Todavía no diste ni quitaste monedas manualmente.</p>'}
+            </div>
+            ${adjList.length>25?`<button class="btn btn-d" type="button" style="margin-top:6px;padding:4px 10px;min-height:30px;font-size:.8rem" onclick="SALA.toggleAllAdj()">${adjShowAll?'Ver solo últimos 25':'Ver todos ('+adjList.length+')'}</button>`:''}
+          </div>
+        </div>
+
+        <div class="adm-box">
+          <h3 style="margin-bottom:8px">Apuestas realizadas — Quién apostó y a quién (${allBets.length})</h3>
+          <div class="sala-filters">
+            ${[['all','Todas'],['pending','⏳ Pendientes'],['won','✅ Ganadas'],['lost','❌ Perdidas']].map(([k,t])=>`<button class="sala-tab ${betFilter===k?'on':''}" type="button" onclick="SALA.setBetFilter('${k}')">${t}</button>`).join('')}
+            <select onchange="SALA.setBetUser(this.value)">
+              <option value="all">Todos los apostadores</option>
+              ${betUsers.map(([uid,un])=>`<option value="${esc(uid)}" ${betUserFilter===uid?'selected':''}>${esc(un)}</option>`).join('')}
+            </select>
+          </div>
+          <div style="max-height:340px;overflow-y:auto">
+            ${shownBets.length?shownBets.map(([bid,b])=>`<div class="row" style="justify-content:space-between;padding:9px 12px;margin-bottom:6px">
+              <div>
+                <b>${esc(b.userName||b.uid)}</b> apostó <b>${b.stake} 💰</b> a <b style="color:#ffd700">${esc(formatPick(b))}</b> <small style="color:#9fb2d8">(x${b.mult})</small>
+                <div style="font-size:.82rem;color:#cbd5e1">${esc(b.matchLabel)} · <small style="color:#9fb2d8">${esc(b.league||'')} · ${fmtDateTime(b.ts)}</small></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="badge-st ${b.status==='won'?'st-won':b.status==='lost'?'st-lost':'st-pre'}">${b.status==='won'?'✅ +'+b.payout+' ('+esc(b.finalScore)+')':b.status==='lost'?'❌ Perdió ('+esc(b.finalScore)+')':'⏳ Paga '+Math.round(b.stake*b.mult)}</span>
+                ${b.status==='pending'?`<button class="btn btn-r" type="button" style="padding:3px 9px;min-height:28px;font-size:.76rem" onclick="SALA.cancelBet('${esc(bid)}')">Anular</button>`:''}
+              </div>
+            </div>`).join(''):'<p style="color:#9fb2d8;font-size:.86rem">No hay apuestas para este filtro.</p>'}
+          </div>
+        </div>
+
+        <div class="adm-box">
+          <h3 style="margin-bottom:8px">Usuarios en Apuestas — Blanquear PIN o Eliminar (${userList.length})</h3>
+          <div style="max-height:280px;overflow-y:auto">
+            ${userList.length?userList.map(([uid,x])=>`<div class="row" style="justify-content:space-between;padding:8px 12px;margin-bottom:6px">
+              <div><b>${esc(x.name)}</b> <small style="color:#ffd700">💰 ${balanceOf(uid)}</small> <small style="color:#9fb2d8">${x.pin?'🔒 Con PIN':'(Sin PIN aún)'}</small></div>
+              <div style="display:flex;gap:8px">
+                ${x.pin?`<button class="btn btn-d" type="button" style="padding:4px 10px;min-height:30px;font-size:.8rem" onclick="SALA.resetPin('${esc(uid)}')">Blanquear PIN</button>`:''}
+                <button class="btn btn-r" type="button" style="padding:4px 10px;min-height:30px;font-size:.8rem" onclick="SALA.deleteUser('${esc(uid)}')">Eliminar</button>
+              </div>
+            </div>`).join(''):'<p style="color:#9fb2d8;font-size:.86rem">Todavía no hay usuarios en Apuestas.</p>'}
+          </div>
+        </div>
+
         <h3 style="margin-bottom:8px">Valores de Monedas y Cuotas</h3>
         <div class="row">
           <label>Iniciales <input id="scInit" type="number" value="${c.initCoins}"></label>
@@ -2199,28 +2480,17 @@ const SALA=(function(){
 
         <h3 style="margin:14px 0 8px">Editar Tienda (qué se compra y precio)</h3>
         ${items.map(it=>`<div class="row">
-          <input id="shN_${it.id}" type="text" value="${it.name.replace(/"/g,'&quot;')}" style="flex:1;min-width:160px">
-          <input id="shP_${it.id}" type="number" value="${it.price}" style="width:80px">
-          <input id="shD_${it.id}" type="text" value="${(it.desc||'').replace(/"/g,'&quot;')}" placeholder="Descripción" style="flex:1.4;min-width:180px">
-          <button class="btn" type="button" onclick="SALA.saveShopItem('${it.id}')">Guardar</button>
-          <button class="btn btn-r" type="button" onclick="SALA.delShopItem('${it.id}')">✕</button>
+          <input id="shN_${esc(it.id)}" type="text" value="${esc(it.name)}" style="flex:1;min-width:160px">
+          <input id="shP_${esc(it.id)}" type="number" value="${it.price}" style="width:80px">
+          <input id="shD_${esc(it.id)}" type="text" value="${esc(it.desc||'')}" placeholder="Descripción" style="flex:1.4;min-width:180px">
+          <button class="btn" type="button" onclick="SALA.saveShopItem('${esc(it.id)}')">Guardar</button>
+          <button class="btn btn-r" type="button" onclick="SALA.delShopItem('${esc(it.id)}')">✕</button>
         </div>`).join('')}
         <div class="row">
           <input id="shNewN" type="text" placeholder="Nuevo ítem (ej: Elegir localía)" style="flex:1;min-width:160px">
           <input id="shNewP" type="number" placeholder="Precio" style="width:80px">
           <input id="shNewD" type="text" placeholder="Descripción" style="flex:1.4;min-width:180px">
           <button class="btn btn-g" type="button" onclick="SALA.addShopItem()">+ Agregar ítem</button>
-        </div>
-
-        <h3 style="margin:14px 0 8px">Dar / Quitar monedas y Blanquear PIN</h3>
-        <div class="row">
-          <select id="adjUid">${names.map(([k,n])=>`<option value="${k}">${data.users[k]?.name||n}</option>`).join('')}</select>
-          <input id="adjAmt" type="number" placeholder="+100 / -50" style="width:100px">
-          <input id="adjWhy" type="text" placeholder="Motivo (opcional)" style="flex:1;min-width:160px">
-          <button class="btn" type="button" onclick="SALA.adjustCoins()">Aplicar</button>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-          ${Object.entries(data.users).filter(([,x])=>x&&x.pin).map(([uid,x])=>`<button class="btn btn-d" type="button" onclick="SALA.resetPin('${uid}')">Blanquear PIN: ${x.name}</button>`).join('')}
         </div>
 
         <h3 style="margin:14px 0 8px">Agregar partido manual (por si falta alguno real)</h3>
@@ -2232,8 +2502,8 @@ const SALA=(function(){
           <button class="btn" type="button" onclick="SALA.addManualMatch()">+ Agregar partido</button>
         </div>
         ${mans.map(([id,m])=>`<div class="row" style="justify-content:space-between">
-          <span><b>${m.home} vs ${m.away}</b> (${m.league} · ${m.state==='post'?m.ga+'-'+m.gb:'Pendiente'})</span>
-          ${m.state!=='post'?`<span style="display:flex;gap:6px;align-items:center"><input id="mmGA_${id}" type="number" min="0" value="0"> - <input id="mmGB_${id}" type="number" min="0" value="0"> <button class="btn" type="button" onclick="SALA.finishManual('${id}')">Cerrar</button> <button class="btn btn-r" type="button" onclick="SALA.delManual('${id}')">✕</button></span>`:`<button class="btn btn-r" type="button" onclick="SALA.delManual('${id}')">Borrar</button>`}
+          <span><b>${esc(m.home)} vs ${esc(m.away)}</b> (${esc(m.league)} · ${m.state==='post'?m.ga+'-'+m.gb:'Pendiente'})</span>
+          ${m.state!=='post'?`<span style="display:flex;gap:6px;align-items:center"><input id="mmGA_${esc(id)}" type="number" min="0" value="0"> - <input id="mmGB_${esc(id)}" type="number" min="0" value="0"> <button class="btn" type="button" onclick="SALA.finishManual('${esc(id)}')">Cerrar</button> <button class="btn btn-r" type="button" onclick="SALA.delManual('${esc(id)}')">✕</button></span>`:`<button class="btn btn-r" type="button" onclick="SALA.delManual('${esc(id)}')">Borrar</button>`}
         </div>`).join('')}
       </div>`;
     }
@@ -2242,16 +2512,29 @@ const SALA=(function(){
   }
 
   function open(){
-    getDB();render();fetchESPN(false);
+    getDB();syncNewUsers();render();fetchESPN(false);
   }
 
   return {
-    open,render,login,logout,resetPin,fetchESPN,
+    open,render,login,logout,resetPin,deleteUser,fetchESPN,
+    approvePending,rejectPending,clearPending,
+    init:()=>{getDB();syncNewUsers();},
+    rawUsers:()=>data.users||{},
+    renderPendingBanner,
+    setLogin:(k,v)=>{loginDraft[k]=v;},
+    setAdj:(k,v,quick=false)=>{
+      if(k==='uid'){adjUid=v;render();}
+      else if(k==='amt'){adjAmt=v;if(quick&&$('adjAmt'))$('adjAmt').value=v;}
+      else if(k==='why'){adjWhy=v;}
+    },
+    toggleAllAdj:()=>{adjShowAll=!adjShowAll;render();},
+    setBetFilter:f=>{betFilter=f;render();},
+    setBetUser:u=>{betUserFilter=u;render();},
     setTab:t=>{subTab=t;render();},
     setLeague:l=>{leagueFilter=l;render();},
-    setDraft,placeBet,buyItem,markUsed,
+    setDraft,placeBet,cancelBet,buyItem,markUsed,
     saveCfg,saveShopItem,addShopItem,delShopItem,
-    adjustCoins,addManualMatch,finishManual,delManual,
+    adjustCoins,delAdj,addManualMatch,finishManual,delManual,
     creditTournament,onTournamentUpdate
   };
 })();
@@ -2287,7 +2570,7 @@ function rerollAmistosoClubs(){
 }
 const _gt10=goTab;goTab=function(i){_gt10(i);if(i===10)SALA.open();};
 const _rec10=record;record=function(){_rec10();SALA.onTournamentUpdate();};
-const _rf10=refresh;refresh=function(){_rf10();if(curTab()===10)SALA.render();};SYNC.onChange=refresh;
-</script>
+const _rf10=refresh;refresh=function(){_rf10();SALA.init();SALA.renderPendingBanner();if(curTab()===10)SALA.render();else if(curTab()===9)renderDB();};SYNC.onChange=refresh;
+SALA.init();</script>
 </body>
 </html>
