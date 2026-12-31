@@ -197,6 +197,13 @@ body.viewer #sec0>:not(#summary){display:none!important}body:not(.viewer) #summa
 .ball .tvpaper{background:#fff;color:#06112b;border:3px solid #b59a57;border-radius:10px;padding:10px 16px;font:800 1.5rem Montserrat,sans-serif;animation:paper .7s 1s both}
 @keyframes openUp{from{transform:translateY(30px)}to{transform:translateY(-8px) rotate(-10deg)}}@keyframes openDn{from{transform:translateY(-30px)}to{transform:translateY(8px) rotate(8deg)}}@keyframes paper{from{opacity:0;transform:scale(.2)}}
 .tvchamp img{width:min(220px,35vw);height:min(220px,35vw);border-radius:50%;object-fit:cover;border:6px solid #d8c48e;margin:6px}.tvchamp h1{font:900 3rem var(--ft),sans-serif;color:#f4dc98}.tvann.small{font-size:1.2rem;padding:10px;margin:8px 0}
+body.tvon #toasts,body.tvon .fx.none{display:none}
+.drum{position:relative;width:250px;height:250px;border-radius:50%;border:6px solid #b59a57;background:radial-gradient(circle at 35% 25%,#2a4a9a88,#06112b);overflow:hidden;box-shadow:0 0 40px #3f9be855,inset 0 0 40px #000a}
+.drum i{position:absolute;left:103px;top:103px;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 15px sans-serif;font-style:normal;color:#06112b;background:radial-gradient(circle at 32% 28%,#fff,var(--c) 45%,#0006 115%),var(--c);animation:tumble .9s ease-in-out infinite alternate}
+@keyframes tumble{0%{transform:translate(var(--x),var(--y))}50%{transform:translate(var(--v),var(--u)) rotate(180deg)}100%{transform:translate(var(--u),var(--v)) rotate(360deg)}}
+.ball{min-height:250px;justify-content:center}.ball i{width:180px!important;height:90px!important;box-shadow:inset -18px -10px 25px #0004,0 0 30px #b59a5788}.ball .up{border-radius:180px 180px 0 0!important;background:radial-gradient(circle at 35% 40%,#fff,#c9d6ea)!important}.ball .dn{border-radius:0 0 180px 180px!important;background:radial-gradient(circle at 35% 20%,#8fd0ff,#1c4496)!important}
+.par{background:#0b1c42;border-left:4px solid #cdb06a;padding:8px 16px;font-size:1.3rem}
+.tvlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:8px;margin-top:12px}.tvlist .rm{margin:0;animation:in .5s both;font-weight:800;font-size:1.1rem}
 </style>
 </head>
 <body>
@@ -1431,7 +1438,7 @@ tvDraw=function(){const box=$('tvBody');if(!box)return;const P=[...S.matches,...
     `<div class="tvfoot">${news.length?`<span>${news[(k*7+3)%news.length].querySelector('.txt').textContent}</span>`:''}${l.length?`<img src="${l[(k*5+1)%l.length]}">`:''}</div>`;}
   if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}};
 const _tvm=tvMode;tvMode=function(){if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));_tvm();};
-let annSeen=null;const _rfT=refresh;refresh=function(){_rfT();const n=S.ann?.n||0;if(annSeen!==null&&n>annSeen&&!SYNC.admin&&$('tv'))say(S.ann.t);annSeen=n;tvDraw();};SYNC.onChange=refresh;
+let annSeen=null;const _rfT=refresh;refresh=function(){_rfT();const n=S.ann?.n||0;annSeen=n;tvDraw();};SYNC.onChange=refresh;
 
 /* voz */
 const voices=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang)):[];
@@ -1477,7 +1484,7 @@ summary();
 /* sin internet: aviso de estado */
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.match('index.html')).then(r=>{if(r)$('offState').textContent='✓ Lista sin internet';}).catch(()=>{$('offState').textContent='⚠ Falta sw.js';});}
-$('syncBox').insertAdjacentHTML('afterbegin','<span id="offState" style="font-size:.75rem;color:#c9d6ea"></span><button class="btn ok" type="button" onclick="soundOn()">🔊 Sonido</button>');
+$('syncBox').insertAdjacentHTML('afterbegin','<span style="font-size:.7rem;color:#8d99ad">v7</span><span id="offState" style="font-size:.75rem;color:#c9d6ea"></span><button class="btn ok" type="button" onclick="soundOn()">🔊 Sonido</button>');
 /* voz y sonido en el celular */
 let unlocked=false;
 function unlock(){try{ac=ac||new AudioContext();ac.resume();}catch(e){}if(!unlocked&&window.speechSynthesis){unlocked=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}}
@@ -1498,7 +1505,7 @@ let koSeen=null,koNew=[],koAt=0;
 const bracket=()=>{const R=[...new Set(S.koMatches.map(m=>m.round))];return`<div class="tvtabs">${R.map(r=>`<div><h2>${r}</h2>${S.koMatches.filter(m=>m.round===r).map(m=>`<p class="cruce">${getP(m.a)?.name} <b>${m.done?m.ga+' - '+m.gb:'vs'}</b> ${getP(m.b)?.name}</p>`).join('')}</div>`).join('')}</div>`;};
 const _tt=tvTables;tvTables=function(){return S.koMatches.length?bracket():_tt();};
 const _tvd=tvDraw;tvDraw=function(){const box=$('tvBody');if(!box)return;const ids=S.koMatches.map(m=>m.id);
-  if(koSeen){const nw=S.koMatches.filter(m=>!koSeen.includes(m.id));if(nw.length){koNew=nw;koAt=Date.now();say(`Se vienen los cruces de ${nw[0].round}. `+nw.map(m=>`${getP(m.a)?.name} contra ${getP(m.b)?.name}`).join('. '));}}koSeen=ids;
+  if(koSeen){const nw=S.koMatches.filter(m=>!koSeen.includes(m.id));if(false){koNew=nw;koAt=Date.now();say(`Se vienen los cruces de ${nw[0].round}. `+nw.map(m=>`${getP(m.a)?.name} contra ${getP(m.b)?.name}`).join('. '));}}koSeen=ids;
   const L=S.live&&[...S.matches,...S.koMatches].find(m=>m.id===S.live.id&&!m.done);
   if(!L&&Date.now()-koAt<14000){const h=`<div class="onair">${koNew[0].round}</div>${koNew.map(m=>`<div class="tvann">${getP(m.a)?.name} vs ${getP(m.b)?.name}</div>`).join('')}`;if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}return;}
   _tvd();const m=L||[...S.matches,...S.koMatches].find(x=>!x.done),key=box.dataset.h;
@@ -1517,7 +1524,7 @@ const drawBtn=()=>['btnDraw1','btnDrawKO'].map($).find(b=>b&&b.offsetParent);
 function autoStop(){clearInterval(autoT);autoT=null;document.querySelectorAll('.autoBtn').forEach(b=>b.textContent='▶ Comenzar sorteo automático');}
 function autoDraw(){if(autoT){autoStop();return;}if(!SYNC.admin||!drawBtn())return alert('No hay bolillas para sortear.');
   unlock();const step=()=>{const b=drawBtn();if(!b||!SYNC.admin)return autoStop();if(!b.disabled)b.click();};
-  step();autoT=setInterval(step,4500);document.querySelectorAll('.autoBtn').forEach(b=>b.textContent='⏸ Pausar sorteo');}
+  step();autoT=setInterval(step,7000);document.querySelectorAll('.autoBtn').forEach(b=>b.textContent='⏸ Pausar sorteo');}
 ['btnDraw1','btnDrawKO'].forEach(i=>$(i)?.insertAdjacentHTML('afterend',' <button class="btn autoBtn" type="button" onclick="autoDraw()">▶ Comenzar sorteo automático</button>'));
 const _sa5=startAction;startAction=function(){autoStop();_sa5();};
 /* deshacer reinicio */
@@ -1539,7 +1546,7 @@ const tvGroups=()=>`<div class="tvgr">${(S.groups||[]).filter(g=>g.ids.length).m
 const put=(box,h)=>{if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}};
 const _tv5=tvDraw;tvDraw=function(){const box=$('tvBody');if(!box)return;
   const playing=[...S.matches,...S.koMatches].some(m=>m.done),fresh=S.ann&&Date.now()-S.ann.n<(playing?15000:600000);
-  if(fresh&&!S.live&&(!playing||S.koMatches.length===0)){return put(box,`<div class="onair">SORTEO EN VIVO</div><div class="stage">${presenter()}<div class="ball" data-n="${S.ann.n}"><i class="up"></i><div class="tvpaper">${S.ann.t}</div><i class="dn"></i></div></div>${tvGroups()}`);}
+  if(false){return put(box,`<div class="onair">SORTEO EN VIVO</div><div class="stage">${presenter()}<div class="ball" data-n="${S.ann.n}"><i class="up"></i><div class="tvpaper">${S.ann.t}</div><i class="dn"></i></div></div>${tvGroups()}`);}
   const c=champOf(S);
   if(!c){champAt=0;champId=null;return _tv5();}
   if(champId!==S.tid){champId=S.tid;champAt=Date.now();}
@@ -1550,6 +1557,45 @@ const _tv5=tvDraw;tvDraw=function(){const box=$('tvBody');if(!box)return;
   if(i===0){const r=stats().rows.slice(0,8);return put(box,`<div class="onair">SALÓN DE LA FAMA</div><table><tr><th>#</th><th>Jugador</th><th>Títulos</th><th>Finales</th><th>Puntos</th><th>GF</th><th>GC</th></tr>${r.map((x,n)=>`<tr><td>${['🥇','🥈','🥉'][n]||n+1}</td><td>${x.n}</td><td>${x.tit}</td><td>${x.fin}</td><td>${x.pts}</td><td>${x.gf}</td><td>${x.gc}</td></tr>`).join('')}</table>`);}
   if(i===1)return put(box,`<div class="onair">HISTORIAL DE TORNEOS</div>${hist().filter(e=>e.champ).slice(0,8).map(e=>`<div class="tvann small">${e.date} · ${e.name}<br>🏆 ${e.champ}</div>`).join('')||'<h2>Este es el primero.</h2>'}`);
   put(box,champ());};
+/* tele: escenas de sorteo con bolillero */
+let TQ=[],cur=null,seen=null,tvTick=null;
+const snapTv=()=>({ann:S.ann?.n||0,show:S.show?.n||0,m:S.matches.map(m=>m.id),k:S.koMatches.map(m=>m.id)});
+const vs=m=>`${getP(m.a)?.name} vs ${getP(m.b)?.name}`;
+const ballScene=(title,text,extra={})=>({type:'ball',title,text,id:Math.random(),...extra});
+const listScene=(title,ms)=>({type:'list',title,ms,id:Math.random(),dur:ms.length>8?30000:18000});
+function detect(){const n=snapTv();if(!seen){if(S.show&&Date.now()-S.show.n<600000&&!S.matches.length){seen={...n,show:0};}else{seen=n;if(!S.matches.length&&S.ann)cur={...ballScene('SORTEO EN VIVO',S.ann.t),t0:Date.now()-60000};return;}}
+  const nm=S.matches.filter(m=>!seen.m.includes(m.id)),nk_=S.koMatches.filter(m=>!seen.k.includes(m.id));
+  if(n.show&&n.show!==seen.show){const items=S.show.items;items.forEach((t,i)=>TQ.push(ballScene('SORTEO DE PAREJAS',t.replace(/\s+y\s+/i,' + '),{done:items.slice(0,i+1)})));cur=null;}
+  if(n.ann&&n.ann!==seen.ann)TQ.push(ballScene(S.koMatches.length||S.koPool?.length?'SORTEO DE CRUCES':'SORTEO EN VIVO',S.ann.t));
+  if(nm.length){if(isEx())nm.forEach(m=>TQ.push(ballScene('SORTEO DE CRUCES',vs(m))));TQ.push(listScene(isEx()?'CRUCES':'FIXTURE',nm));}
+  if(nk_.length)TQ.push(listScene('CRUCES · '+nk_[0].round,nk_));
+  seen=n;}
+const drum=()=>`<div class="drum">${Array.from({length:12},(_,i)=>`<i style="--x:${Math.random()*150-75}px;--y:${Math.random()*150-75}px;--u:${Math.random()*150-75}px;--v:${Math.random()*150-75}px;animation-delay:-${Math.random()}s;--c:${['#e3bc5c','#3f9be8','#e8edf5','#c8102e'][i%4]}">${i+1}</i>`).join('')}</div>`;
+/* oculta en los grupos lo que todavía no salió de la bolilla */
+function lowGroups(s,shown){if(s.done)return`<div class="tvgr">${s.done.slice(0,shown?undefined:-1).map(t=>`<p class="par">${t}</p>`).join('')}</div>`;
+  const m=s.text.match(/^([^:]+):\s*(.+)$/),who=m&&m[1].trim(),what=m&&m[2].trim();
+  return`<div class="tvgr">${(S.groups||[]).filter(g=>g.ids.length).map(g=>`<div><h2>${g.name}</h2>${g.ids.map(i=>{const p=getP(i);if(!p)return'';const hide=!shown&&p.name===who;if(hide&&what===g.name)return'';return`<p>${hide?'':shield(p.club,28)} ${p.name}</p>`;}).join('')}</div>`).join('')}</div>`;}
+function setHTML(el,key,html){if(el.dataset.k!==key){el.dataset.k=key;el.innerHTML=html;}}
+const _tv6=tvDraw;tvDraw=function(){const box=$('tvBody');if(!box)return;detect();
+  if(S.live&&[...S.matches,...S.koMatches,...(S.silver||[])].some(m=>m.id===S.live.id&&!m.done)){TQ=[];cur=null;box.dataset.k='';return _tv6();}
+  const now=Date.now();
+  if(cur&&TQ.length&&now-cur.t0>(cur.type==='ball'?6000:cur.dur))cur=null;
+  if(!cur&&TQ.length)cur={...TQ.shift(),t0:now};
+  if(cur&&!TQ.length){const age=now-cur.t0;if((cur.type==='list'&&age>cur.dur)||(cur.type==='ball'&&age>9000&&S.matches.some(m=>m.done)))cur=null;}
+  if(!cur){box.dataset.k='';return _tv6();}
+  box.dataset.h='';
+  if(cur.type==='list'){setHTML(box,'L'+cur.id,`<div class="onair">${cur.title}</div><div class="tvlist">${cur.ms.map((m,i)=>{const a=getP(m.a),b=getP(m.b);return a&&b?`<div class="rm" style="animation-delay:${Math.min(i*.25,5)}s">${m.r?`<small>Fecha ${m.r}</small>`:''}<span>${shield(a.club,36)} ${a.name}</span><b>vs</b><span>${b.name} ${shield(b.club,36)}</span></div>`:'';}).join('')}</div>`);return;}
+  const age=now-cur.t0,open=age>2800,shown=age>3800;
+  setHTML(box,'B'+cur.id,`<div class="onair">${cur.title}</div><div class="stage"><div id="bxP">${presenter()}</div><div id="bxB"></div></div><div id="bxL"></div>`);
+  setHTML($('bxB'),open?'open':'mix',open?`<div class="ball"><i class="up"></i><div class="tvpaper">${cur.text}</div><i class="dn"></i></div>`:drum());
+  setHTML($('bxL'),shown?'1':'0',lowGroups(cur,shown));
+  if(shown&&!cur.said){cur.said=true;say(cur.text.replace(' + ',' y '));}};
+const _tv7=tvMode;tvMode=function(){TQ=[];cur=null;seen=null;document.body.classList.add('tvon');_tv7();clearInterval(tvTick);
+  tvTick=setInterval(()=>{if(!$('tv')){clearInterval(tvTick);document.body.classList.remove('tvon');return;}tvDraw();},300);};
+/* el sorteo de parejas también sale en la tele */
+const announcePairs=f=>function(){const key=()=>S.players.map(p=>p.name).join('|'),before=key();f();if(key()!==before){S.show={n:Date.now(),items:S.players.map(p=>p.name)};saveState();}};
+pairs=announcePairs(pairs);
+const _pl=pairs;pairs=function(){S.live=null;S.ann=null;_pl();};balanced=announcePairs(balanced);
 </script>
 </body>
 </html>
