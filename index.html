@@ -1467,7 +1467,7 @@ function sound(goal){if(!ac)return;const t=ac.currentTime,tone=(f,at,d,type,vol)
   if(!goal){tone(2300,0,.18,'square',.12);tone(2300,.25,.45,'square',.12);return;}
   const b=ac.createBuffer(1,ac.sampleRate*2.2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.min(1,i/9000)*(1-i/d.length);
   const s=ac.createBufferSource(),f=ac.createBiquadFilter();s.buffer=b;f.type='bandpass';f.frequency.value=900;s.connect(f).connect(ac.destination);s.start();[392,523,659].forEach((x,i)=>tone(x,i*.12,.6,'sawtooth',.08));}
-function flash(cls,title,sub,goal){document.querySelectorAll('.fx').forEach(e=>e.remove());const d=document.createElement('div');d.className='fx '+cls;d.innerHTML=`<div><b>${title}</b><span>${sub}</span></div>`;document.body.appendChild(d);setTimeout(()=>d.remove(),2600);sound(goal);}
+function flash(cls,title,sub,goal){document.querySelectorAll('.fx').forEach(e=>e.remove());const d=document.createElement('div');d.className='fx '+cls;d.innerHTML=`<div><b>${title}</b><span>${sub}</span></div>`;($('tv')||document.body).appendChild(d);setTimeout(()=>d.remove(),2600);sound(goal);}
 function fx(){const L=S.live,now={id:L?.id,a:+(L?.lvA||0),b:+(L?.lvB||0),c:Object.fromEntries(S.players.map(p=>[p.id,[p.y,p.r]]))};
   if(snap){const m=L&&listOf(L.type).find(x=>x.id===L.id);if(m&&snap.id===now.id)['a','b'].forEach(k=>{if(now[k]>snap[k])flash('goal','¡GOOOL!',getP(m[k])?.name||'',true);});
     S.players.forEach(p=>{const o=snap.c[p.id];if(!o)return;if(p.r>o[1])flash('red','ROJA',p.name);else if(p.y>o[0])flash('yellow','AMARILLA',p.name);});}
@@ -1484,7 +1484,7 @@ summary();
 /* sin internet: aviso de estado */
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.match('index.html')).then(r=>{if(r)$('offState').textContent='✓ Lista sin internet';}).catch(()=>{$('offState').textContent='⚠ Falta sw.js';});}
-$('syncBox').insertAdjacentHTML('afterbegin','<span style="font-size:.7rem;color:#8d99ad">v7</span><span id="offState" style="font-size:.75rem;color:#c9d6ea"></span><button class="btn ok" type="button" onclick="soundOn()">🔊 Sonido</button>');
+$('syncBox').insertAdjacentHTML('afterbegin','<span style="font-size:.7rem;color:#8d99ad">v8</span><span id="offState" style="font-size:.75rem;color:#c9d6ea"></span><button class="btn ok" type="button" onclick="soundOn()">🔊 Sonido</button>');
 /* voz y sonido en el celular */
 let unlocked=false;
 function unlock(){try{ac=ac||new AudioContext();ac.resume();}catch(e){}if(!unlocked&&window.speechSynthesis){unlocked=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}}
@@ -1596,6 +1596,18 @@ const _tv7=tvMode;tvMode=function(){TQ=[];cur=null;seen=null;document.body.class
 const announcePairs=f=>function(){const key=()=>S.players.map(p=>p.name).join('|'),before=key();f();if(key()!==before){S.show={n:Date.now(),items:S.players.map(p=>p.name)};saveState();}};
 pairs=announcePairs(pairs);
 const _pl=pairs;pairs=function(){S.live=null;S.ann=null;_pl();};balanced=announcePairs(balanced);
+/* escudos argentinos corregidos */
+delete HI['Racing Club'];
+const ESPN={'Racing Club':15,'Estudiantes RC':19685};
+const _sh8=shield;shield=function(t,s=34){return ESPN[t]&&!CR[t]?`<img src="https://a.espncdn.com/i/teamlogos/soccer/500/${ESPN[t]}.png" alt="" data-t="${t}" width="${s}" height="${s}" style="width:${s}px;height:${s}px;object-fit:contain;vertical-align:middle;flex-shrink:0" onerror="this.outerHTML=generic(this.dataset.t,this.width)">`:_sh8(t,s);};
+/* silbatazo y cartel al terminar el partido */
+const _snd8=sound;sound=function(g){if(g!=='end')return _snd8(g);if(!ac)return;const t=ac.currentTime;
+  [[0,.3],[.45,.3],[.9,1.1]].forEach(([at,d])=>{const o=ac.createOscillator(),l=ac.createOscillator(),lg=ac.createGain(),v=ac.createGain();o.type='triangle';o.frequency.value=2350;l.frequency.value=32;lg.gain.value=140;l.connect(lg).connect(o.frequency);
+    v.gain.setValueAtTime(.001,t+at);v.gain.linearRampToValueAtTime(.16,t+at+.03);v.gain.setValueAtTime(.16,t+at+d-.08);v.gain.linearRampToValueAtTime(.001,t+at+d);o.connect(v).connect(ac.destination);[o,l].forEach(n=>{n.start(t+at);n.stop(t+at+d);});});};
+let doneSeen=null;const finished=()=>[...S.matches,...S.koMatches,...(S.silver||[])].filter(m=>m.done);
+function checkEnd(){const d=finished(),ids=d.map(m=>m.id);if(doneSeen){const nw=d.filter(m=>!doneSeen.includes(m.id));if(nw.length===1){const m=nw[0];flash('goal end','FINAL',`${getP(m.a)?.name} ${m.ga} - ${m.gb} ${getP(m.b)?.name}`,'end');}}doneSeen=ids;}
+const _ss8=saveState;saveState=function(){_ss8();if(doneSeen)checkEnd();};
+const _rf8=refresh;refresh=function(){_rf8();checkEnd();};SYNC.onChange=refresh;
 </script>
 </body>
 </html>
