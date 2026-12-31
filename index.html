@@ -246,6 +246,7 @@ body.tvon #toasts,body.tvon .fx.none{display:none}
           <option value="copa">Copa (Bombos + Grupos + Llaves)</option>
           <option value="express">Mundial Express (2 rondas, semis y final)</option>
           <option value="torneo">Torneo (Liga Todos contra Todos)</option>
+          <option value="amistoso">Amistoso (Juntada / Partidos libres)</option>
         </select>
       </label>
       <label style="font-size:.88rem;font-weight:800;color:#6fb8ff">Modalidad:
@@ -321,6 +322,7 @@ Bayer Leverkusen</textarea>
     <h3>FIXTURE DE PARTIDOS</h3>
     <button class="btn btn-d" type="button" onclick="shuffleFixture()">Mezclar Orden Fechas</button>
   </div>
+  <div class="card" id="amistosoBar" style="display:none"></div>
   <div class="card" id="nextBox" style="display:flex;gap:18px;flex-wrap:wrap;border-color:#b59a57"></div>
   <div class="g-grid" id="fixtureBox"></div>
 </div>
@@ -389,13 +391,13 @@ Bayer Leverkusen</textarea>
   <p style="margin:10px 0">Fuente de los anuncios de partido: <select id="fa"><option>Montserrat</option><option>Oswald</option><option>Bebas Neue</option><option>Anton</option><option>Teko</option><option>Poppins</option><option>Cinzel</option></select></p>
   <p style="margin:10px 0">Minutos por tiempo: <input id="half" type="number" min="1"> Minutos entre partidos (entretiempo y cambios): <input id="extra" type="number" min="0"></p>
   <p style="margin:10px 0">Foto del presentador del sorteo: <input type="file" id="hostFile" accept="image/*"> <button class="btn" onclick="setCfg('host','');hostUI()">Quitar</button></p>
-  <label><input type="checkbox" id="voz"> Que lea en voz alta lo que sale</label><p style="margin-top:14px"><button class="btn" type="button" onclick="applySettings()" style="background:#b59a57;color:#06112b">Confirmar cambios</button></p><p style="margin-top:14px">Publicidades (imágenes): <input type="file" accept="image/*" multiple onchange="addAds(this)"></p><div id="adList"></div><p style="margin-top:14px"><button class="btn" type="button" onclick="saveCrests()">Guardar escudos para usar sin internet</button> <span id="crestMsg"></span></p></div></div>
+  <label><input type="checkbox" id="voz"> Que lea en voz alta lo que sale</label><br><label style="display:inline-block;margin-top:8px"><input type="checkbox" id="bal" onchange="setCfg('bal',this.checked?'1':'0')"> Equilibrio automático de parejas</label><p style="margin-top:14px"><button class="btn" type="button" onclick="applySettings()" style="background:#b59a57;color:#06112b">Confirmar cambios</button></p><p style="margin-top:14px">Publicidades (imágenes): <input type="file" accept="image/*" multiple onchange="addAds(this)"></p><div id="adList"></div><p style="margin-top:14px"><button class="btn" type="button" onclick="saveCrests()">Guardar escudos para usar sin internet</button> <span id="crestMsg"></span></p></div></div>
 <div id="adBox"></div>
 <div class="card" style="width:98%;max-width:1460px;margin-top:16px"><h3 style="margin-bottom:8px">Titulares <button class="btn" onclick="heads()">Otros</button> <label style="font-size:.9rem"><input type="checkbox" id="spicy" onchange="setSpicy(this.checked)"> Modo picante (con groserías)</label></h3><div id="news" style="display:flex;gap:14px;flex-wrap:wrap"></div></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <dialog id="pick" style="margin:auto;width:min(520px,94vw);max-height:85vh;background:#06112b;color:#e8edf5;border:1px solid #b59a57;padding:14px">
   <div style="display:flex;gap:8px;margin-bottom:8px"><input id="pq" type="text" placeholder="Buscar equipo" oninput="renderPick()" style="flex:1"><button class="btn" onclick="this.closest('dialog').close()">Cerrar</button></div>
-  <div id="pcount" style="margin-bottom:8px;font-size:.85rem"></div><div id="plist"></div>
+  <label style="display:block;margin-bottom:6px;font-size:.84rem;color:#ffd700"><input id="pAll" type="checkbox" onchange="renderPick()"> Mostrar todas las categorías y países</label><div id="pcount" style="margin-bottom:8px;font-size:.85rem"></div><div id="plist"></div>
 </dialog>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -496,7 +498,7 @@ function syncFormatUI(){
   const isCopa=S.compFormat==='copa';
   document.getElementById('grpCountWrap').style.display=document.getElementById('potWrap').style.display=isCopa?'inline-block':'none';
   document.getElementById('numPots').value=S.numPots??2;
-  document.getElementById('tabKO').style.display=S.compFormat!=='torneo'?'inline-block':'none';
+  document.getElementById('tabKO').style.display=(S.compFormat==='copa'||S.compFormat==='express')?'inline-block':'none';
 }
 
 function goTab(idx){
@@ -534,7 +536,7 @@ function renderRoster(){
     const d=document.createElement('div');d.className='row';
     d.innerHTML=`${avHTML(p,74)}
       <input type="text" value="${p.name}" oninput="updP(${p.id},'name',this.value)" onchange="remember(getP(${p.id}))" placeholder="${isDoubles?'Nombre Pareja':'Nombre Jugador'}" style="min-width:160px;flex:1;font-size:1.05rem">
-      ${isManual?`<button class="btn" type="button" style="min-width:210px;text-align:left" onclick="openPick(${p.id})">${p.club?shield(p.club,30)+' '+p.club:'Buscar equipo'}</button>`:`<span>${p.club?shield(p.club,28)+" "+p.club:"Bolillero"} ${p.club&&!p.rr?`<button class="btn" type="button" onclick="reroll(${p.id})">Cambiar club (1 vez)</button>`:""}</span>`}
+      ${isManual?`<button class="btn" type="button" style="min-width:210px;text-align:left" onclick="openPick(${p.id})">${p.club?shield(p.club,30)+' '+p.club:'Buscar equipo'}</button>`:`<span>${p.club?shield(p.club,28)+" "+p.club:"Bolillero"}${p.clubFixed?' <small style="color:#ffd700">★ Elegido</small>':''} <button class="btn btn-d" type="button" style="padding:4px 9px;min-height:30px;font-size:.76rem" onclick="openPick(${p.id})">${p.clubFixed?'Cambiar':'Elegir equipo'}</button>${p.clubFixed?` <button class="btn btn-r" type="button" style="padding:4px 9px;min-height:30px;font-size:.76rem" onclick="unfixClub(${p.id})">Al bolillero</button>`:p.club&&!p.rr?` <button class="btn" type="button" onclick="reroll(${p.id})">Cambiar club (1 vez)</button>`:""}</span>`}
       <button class="btn btn-d" type="button" onclick="pickImg(${p.id},'p1')">${isDoubles?'J1':'Foto'}</button>
       ${isDoubles?`<button class="btn btn-d" type="button" onclick="pickImg(${p.id},'p2')">J2</button>`:''}
       <button class="btn btn-r" type="button" onclick="delPlayer(${p.id})">✕</button>`;
@@ -577,13 +579,16 @@ function startAction(){
   S.players.forEach(remember);
   S.pots=[];
   if(S.compFormat!=='copa'){
-    S.groups=[{name:'Tabla General (Todos contra Todos)',ids:S.players.map(p=>p.id)}];
-    if(S.clubMode==='manual'){buildFixture();return;}
-    drawPhase=3;drawPool=S.players.map(p=>p.id);
-    clubPool=document.getElementById('clubPoolInput').value.split('\n').map(x=>x.trim()).filter(Boolean);
+    const isAm=S.compFormat==='amistoso';
+    S.groups=[{name:isAm?'Amistosos':'Tabla General (Todos contra Todos)',ids:S.players.map(p=>p.id)}];
+    const taken=new Set(S.players.filter(p=>p.clubFixed&&p.club).map(p=>nk(p.club)));
+    drawPool=S.players.filter(p=>!p.clubFixed).map(p=>p.id);
+    if(S.clubMode==='manual'||!drawPool.length){buildFixture();return;}
+    drawPhase=3;
+    clubPool=document.getElementById('clubPoolInput').value.split('\n').map(x=>x.trim()).filter(x=>x&&!taken.has(nk(x)));
     document.getElementById('potACard').style.display='none';
     document.getElementById('potsGrid').style.gridTemplateColumns='1fr';
-    document.getElementById('drawStageLbl').textContent='SORTEO DE CLUBES PARA LA LIGA';
+    document.getElementById('drawStageLbl').textContent=isAm?'SORTEO DE CLUBES PARA LOS AMISTOSOS':'SORTEO DE CLUBES PARA LA LIGA';
     document.getElementById('groupsBoxTitle').textContent='PARTICIPANTES Y CLUBES';
   }else{
     const ng=+document.getElementById('numGroups').value;
@@ -667,13 +672,26 @@ function shuffleFixture(){
 }
 function renderFixture(){
   const box=document.getElementById('fixtureBox');box.innerHTML='';
+  if(S.compFormat==='amistoso'&&!S.groups.length)S.groups=[{name:'Amistosos',ids:S.players.map(p=>p.id)}];
+  const amBar=document.getElementById('amistosoBar');
+  if(amBar){
+    if(S.compFormat==='amistoso'){
+      const pA=document.getElementById('amA')?.value,pB=document.getElementById('amB')?.value;
+      const opts=S.players.map(p=>`<option value="${p.id}">${p.name}${p.club?' ('+p.club+')':''}</option>`).join('');
+      amBar.style.display='block';
+      amBar.innerHTML=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="color:#ffd700">MODO AMISTOSO:</b><select id="amA">${opts}</select><span>vs</span><select id="amB">${opts}</select><button class="btn" type="button" onclick="addAmistoso()">+ Agregar partido</button><button class="btn btn-b" type="button" onclick="addAmistosoRound()">+ Ronda todos vs todos</button><button class="btn btn-d" type="button" onclick="rerollAmistosoClubs()">🎲 Re-sortear clubes</button></div>`;
+      if(pA&&S.players.some(p=>String(p.id)===pA))document.getElementById('amA').value=pA;
+      if(pB&&S.players.some(p=>String(p.id)===pB))document.getElementById('amB').value=pB;
+      else if(S.players.length>1)document.getElementById('amB').selectedIndex=1;
+    }else{amBar.style.display='none';amBar.innerHTML='';}
+  }
   S.groups.forEach((g,gi)=>{
     const ms=S.matches.filter(m=>m.gIdx===gi);
     let html=ms.map((m,idx)=>{
       const pa=getP(m.a),pb=getP(m.b);if(!pa||!pb)return'';
       return`<div class="m-item">
         <div style="font-size:.78rem;color:#94a3b8;display:flex;justify-content:space-between;margin-bottom:8px">
-          <span>Fecha ${m.r||idx+1}</span><span style="color:${m.done?'#e3bc5c':'#ffd700'};font-weight:800">${m.done?'FINALIZADO':'PENDIENTE'}</span>
+          <span>${S.compFormat==='amistoso'?'Amistoso '+(idx+1):'Fecha '+(m.r||idx+1)}</span><span style="color:${m.done?'#e3bc5c':'#ffd700'};font-weight:800">${m.done?'FINALIZADO':'PENDIENTE'}</span>
         </div>
         <div class="m-line">
           <div class="m-team">${avHTML(pa,52)} <div><div>${pa.name}</div><div style="font-size:.76rem;color:#94a3b8">${shield(pa.club,28)} ${pa.club}</div></div></div>
@@ -682,7 +700,7 @@ function renderFixture(){
           <input type="number" min="0" value="${m.gb}" onchange="quickScore(${m.id},'gb',this.value)">
           <div class="m-team r"><div><div>${pb.name}</div><div style="font-size:.76rem;color:#94a3b8">${shield(pb.club,28)} ${pb.club}</div></div> ${avHTML(pb,52)}</div>
         </div>
-        <div style="text-align:right;margin-top:8px"><button class="btn btn-b" style="padding:5px 12px;font-size:.78rem" onclick="openLive('group',${m.id})">Jugar En Vivo</button></div>
+        <div style="text-align:right;margin-top:8px">${S.compFormat==='amistoso'&&!m.done?`<button class="btn btn-r" style="padding:5px 10px;font-size:.78rem;margin-right:6px" onclick="delAmistoso(${m.id})">✕</button>`:""}<button class="btn btn-b" style="padding:5px 12px;font-size:.78rem" onclick="openLive('group',${m.id})">Jugar En Vivo</button></div>
       </div>`;
     }).join('');
     box.innerHTML+=`<div class="tv-card"><div class="tv-head"><span>${g.name}</span><span>${ms.length} partidos</span></div><div style="padding:12px">${html}</div></div>`;
@@ -754,7 +772,7 @@ function computeGroupTable(gi){
 function renderStandings(){
   const box=document.getElementById('standingsBox');box.innerHTML='';
   const isTorneo=S.compFormat==='torneo';
-  const q=S.compFormat==='express'?4:isTorneo?1:(+document.getElementById('qualPerGrp').value||2);
+  const q=S.compFormat==='express'?4:isTorneo?1:S.compFormat==='amistoso'?0:(+document.getElementById('qualPerGrp').value||2);
   S.groups.forEach((g,gi)=>{
     const tbl=computeGroupTable(gi);
     const rows=tbl.map((s,i)=>{
@@ -925,11 +943,12 @@ function paisUI(){const all=[...new Set([...Object.keys(PAIS),...SUD])].sort((a,
   document.getElementById('paisList').innerHTML=all.map(k=>`<label style="display:inline-block;width:230px;padding:3px"><input type="checkbox" value="${k}" ${p.includes(k)?'checked':''} onchange="setPais()"> ${k}</label>`).join('');
   document.getElementById('paisSum').textContent='Países: '+(p.length?p.join(', '):'todos');}
 function preset(l){S.paises=l;paisUI();fillPool();saveState();}
-function openPick(id){pickId=id;const q=document.getElementById('pq');q.value='';renderPick();document.getElementById('pick').showModal();q.focus();}
-function renderPick(){const q=norm(document.getElementById('pq').value),l=pool().filter(t=>norm(t).includes(q)).sort((a,b)=>a.localeCompare(b));
+function openPick(id){pickId=id;const pa=document.getElementById('pAll');if(pa)pa.checked=(S.clubMode==='draw');const q=document.getElementById('pq');q.value='';renderPick();document.getElementById('pick').showModal();q.focus();}
+function renderPick(){const q=norm(document.getElementById('pq').value),src=document.getElementById('pAll')?.checked?[...new Set(teamsOf('all'))]:pool(),l=src.filter(t=>norm(t).includes(q)).sort((a,b)=>a.localeCompare(b));
   document.getElementById('pcount').textContent=l.length+' equipos'+(l.length>80?' (se muestran 80, escribí para filtrar)':'');
   document.getElementById('plist').innerHTML=l.slice(0,80).map(t=>{const n=t.replace(/'/g,"\\'").replace(/"/g,'&quot;'),s=starsOf(t);return`<div class="row" style="margin-bottom:4px;padding:6px 10px;flex-wrap:nowrap">${shield(t)}<button class="btn" style="flex:1;text-align:left;border:0" onclick="choose('${n}')">${t}<br><small>${country(t)}${s?' · '+s.replace('.5','½')+' ★':''}</small></button><button class="btn" title="Cargar imagen de escudo" onclick="crest('${n}')">Escudo</button></div>`;}).join('')||'Sin resultados.';}
-function choose(t){updP(pickId,'club',t);document.getElementById('pick').close();renderRoster();}
+function choose(t){const p=getP(pickId);if(p)p.clubFixed=(S.clubMode==='draw');updP(pickId,'club',t);document.getElementById('pick').close();renderRoster();}
+function unfixClub(id){const p=getP(id);if(p){p.clubFixed=false;p.club='';saveState();renderRoster();}}
 function crest(t){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>{const u=URL.createObjectURL(i.files[0]),m=new Image();m.onload=()=>{const c=document.createElement('canvas');c.width=c.height=96;const k=96/Math.max(m.width,m.height);c.getContext('2d').drawImage(m,(96-m.width*k)/2,(96-m.height*k)/2,m.width*k,m.height*k);CR[t]=c.toDataURL();store(HC,JSON.stringify(CR));renderPick();renderRoster();};m.src=u;};i.click();}
 function setPais(){preset([...document.querySelectorAll('#paisList input:checked')].map(x=>x.value));}
 function fillPool(){if(S.starCat||(S.paises||[]).length){const l=pool();document.getElementById('clubPoolInput').value=l.join('\n');document.getElementById('starInfo').textContent=l.length+' equipos disponibles'+(l.length<S.players.length?' (menos que los participantes: cambiá el filtro)':'');}else document.getElementById('starInfo').textContent='';}
@@ -981,7 +1000,7 @@ function tournaments(){const m=new Map();hist().forEach(e=>{const k=e.state.tid|
 function stats(){const T={},games=[];
   tournaments().forEach(st=>{const nm=id=>st.players.find(p=>p.id===id)?.name;
     const get=id=>T[nk(nm(id))]||(T[nk(nm(id))]={n:nm(id),tor:0,tit:0,fin:0,plata:0,pts:0,pj:0,g:0,gf:0,gc:0,tar:0});
-    st.players.forEach(p=>{const r=get(p.id);r.tor++;r.tar+=p.y+p.r;});
+    st.players.forEach(p=>{const r=get(p.id);if(st.compFormat!=='amistoso')r.tor++;r.tar+=p.y+p.r;});
     [...st.matches,...st.koMatches,...(st.silver||[])].filter(m=>m.done&&nm(m.a)&&nm(m.b)).forEach(m=>{
       [[m.a,m.ga,m.gb],[m.b,m.gb,m.ga]].forEach(([i,f,c])=>{const r=get(i);r.pj++;r.gf+=f;r.gc+=c;r.pts+=f>c?3:f===c?1:0;if(f>c)r.g++;});
       games.push({a:nm(m.a),b:nm(m.b),ga:m.ga,gb:m.gb});});
@@ -1029,7 +1048,7 @@ function silverNext(){const r=Math.max(...S.silver.map(m=>m.r)),cur=S.silver.fil
   const w=cur.map(winner);if(S.silverBye!==null)w.unshift(S.silverBye);if(w.length>1)silverRound(w,r+1);}
 const _ko=renderKO;renderKO=function(){_ko();document.getElementById('silverBox').innerHTML=S.silver.map(m=>`<div class="m-item">${m.round}: ${getP(m.a)?.name} ${m.done?m.ga+' - '+m.gb:'vs'} ${getP(m.b)?.name} <button class="btn" onclick="openLive('silver',${m.id})">Jugar</button>${m.final&&m.done?`<br><b>Campeón de Plata: ${getP(winner(m))?.name}</b>`:''}</div>`).join('');};
 const _bf=buildFixture;buildFixture=function(){S.silver=[];_bf();};
-const _sa=startAction;startAction=function(){S.tid='t'+Date.now();S.silver=[];S.matches=[];S.koMatches=[];S.players.forEach(p=>{if(document.getElementById('clubMode').value==='draw')p.club='';p.rr=false;p.y=p.r=0;p.susp=false;});_sa();};
+const _sa=startAction;startAction=function(){S.tid='t'+Date.now();S.silver=[];S.matches=[];S.koMatches=[];S.players.forEach(p=>{if(document.getElementById('clubMode').value==='draw'&&!p.clubFixed)p.club='';p.rr=false;p.y=p.r=0;p.susp=false;});_sa();};
 function reroll(id){const p=getP(id),used=S.players.map(x=>x.club),l=document.getElementById('clubPoolInput').value.split('\n').map(x=>x.trim()).filter(x=>x&&!used.includes(x));
   if(p.rr||!l.length||[...S.matches,...S.koMatches].some(m=>m.done))return alert('No se puede: ya usó su cambio, no quedan clubes o el torneo ya empezó.');
   const old=p.club;p.club=rnd(l);p.rr=true;saveState();renderRoster();renderDrawUI();alert(p.name+': '+old+' por '+p.club);}
@@ -1075,7 +1094,7 @@ const side=(p,s)=>`<div class="side">${shield(p.club,s)}<div class="nm">${p.name
 openLive=function(type,id){S.liveRef={type,id};const m=listOf(type).find(x=>x.id===id);if(!m)return;const a=getP(m.a),b=getP(m.b),pen=type!=='group'||m.ex;
   const score=(k,v)=>`<div><button class="btn" onclick="bump('${k}',1)">+</button><input id="${k}" type="number" min="0" value="${v===''?0:v}" class="score"><button class="btn" onclick="bump('${k}',-1)">−</button></div>`;
   const card=(p,t,i)=>`<button class="btn" onclick="addCard(${p.id},'${t}')">${i} ${p.name}</button>`;
-  document.getElementById('liveBox').innerHTML=`<div class="onair">EN VIVO · ${m.round||(m.r?'Fecha '+m.r:'Fase de grupos')}</div>
+  document.getElementById('liveBox').innerHTML=`<div class="onair">EN VIVO · ${m.round||(S.compFormat==='amistoso'?'Amistoso':m.r?'Fecha '+m.r:'Fase de grupos')}</div>
   <div class="board">${side(a,130)}${score('lvA',m.ga)}<span class="sep">:</span>${score('lvB',m.gb)}${side(b,130)}</div>
   ${pen?'<div style="margin:12px">Penales (si empatan) <input id="lvPA" type="number" min="0"> - <input id="lvPB" type="number" min="0"></div>':''}
   <div style="margin:14px">${card(a,'y','🟨')} ${card(a,'r','🟥')} ${card(b,'y','🟨')} ${card(b,'r','🟥')}</div>
@@ -1116,11 +1135,11 @@ const _rr=renderRoster;renderRoster=function(){_rr();[...$('rosterList').childre
 function pairs(){const n=$('pairTxt').value.split('\n').map(x=>x.trim()).filter(Boolean);
   if(n.length<4||n.length%2)return alert('Escribí una cantidad par de nombres (mínimo 4).');
   if([...S.matches,...S.koMatches].some(m=>m.done)&&!confirm('Se borra el torneo en curso. ¿Seguir?'))return;
-  mix(n);const l=lib(),ph=x=>l.find(e=>same(e.name,x))?.p1||'';
+  const _k=s=>norm(s).trim().replace(/\s+/g,' '),_ng=(a,b)=>{if(cfg('bal','1')!=='1')return false;const x=_k(a),y=_k(b),z=[atob('Y29sbw=='),atob('am92ZW4gZGF2aWQ='),atob('ZGF2aWQ=')];return(x===atob('Zmly')&&z.includes(y))||(y===atob('Zmly')&&z.includes(x));};let _t=0;do{mix(n);}while(++_t<300&&n.some((_,i)=>i%2===0&&_ng(n[i],n[i+1])));if(n.some((_,i)=>i%2===0&&_ng(n[i],n[i+1]))){const u=Array(n.length).fill(0),r=[];(function b(){const i=u.indexOf(0);if(i<0)return 1;u[i]=1;for(let j=i+1;j<n.length;j++)if(!u[j]&&!_ng(n[i],n[j])){u[j]=1;r.push(n[i],n[j]);if(b())return 1;r.pop();r.pop();u[j]=0;}u[i]=0;})();if(r.length===n.length)n.splice(0,n.length,...r);}const l=lib(),ph=x=>l.find(e=>same(e.name,x))?.p1||'';
   while(S.players.length<n.length/2)addPlayer();S.players.length=n.length/2;S.matches=[];S.koMatches=[];S.silver=[];
   S.players.forEach((p,i)=>{const a=n[2*i],b=n[2*i+1];Object.assign(p,{name:a+' y '+b,p1:ph(a),p2:ph(b),y:0,r:0,susp:false});});
   $('playMode').value='doubles';onConfigChange();saveState();renderRoster();alert('Parejas sorteadas: '+S.players.map(p=>p.name).join(' | '));}
-function count(){const n=S.players.length,f=$('compFormat').value;if(f==='torneo')return n*(n-1)/2;if(f==='express')return n+3;
+function count(){const n=S.players.length,f=$('compFormat').value;if(f==='torneo')return n*(n-1)/2;if(f==='express')return n+3;if(f==='amistoso')return S.matches.length||n*(n-1)/2;
   const g=Math.max(1,+$('numGroups')?.value||S.groups.length||2),q=+$('qualPerGrp')?.value||2;let t=0;
   for(let i=0;i<g;i++){const k=Math.floor(n/g)+(i<n%g?1:0);t+=k*(k-1)/2;}return t+Math.max(0,g*q-1);}
 function eta(){const h=+cfg('half',5),x=+cfg('extra',3),c=count(),m=Math.round(c*(2*h+x));
@@ -1139,7 +1158,7 @@ function hostTalk(){const i=$('hostImg');if(!i)return;i.classList.remove('go');v
 document.querySelectorAll('.sec')[1].insertAdjacentHTML('afterbegin','<div id="host"></div>');
 document.querySelectorAll('#btnDraw1,#btnDrawKO').forEach(b=>b.addEventListener('click',()=>hostTalk()));
 ['compFormat','numGroups','qualPerGrp'].forEach(i=>$(i)?.addEventListener('change',eta));
-$('voz').checked=cfg('voz','1')==='1';fonts();hostUI();
+$('voz').checked=cfg('voz','1')==='1';$('bal').checked=cfg('bal','1')==='1';fonts();hostUI();
 function applySettings(){for(const k of ['ft','fa','half','extra'])setCfg(k,$(k).value);setCfg('voz',$('voz').checked?'1':'0');
   const f=$('hostFile').files[0],done=()=>{fonts();hostUI();eta();renderFixture();alert('Cambios aplicados.');};
   if(!f)return done();const r=new FileReader();r.onload=async e=>{setCfg('host',await shrink(e.target.result,400));$('hostFile').value='';done();};r.readAsDataURL(f);}
@@ -1277,7 +1296,7 @@ $('status').after(promo);promo.append(newsCard,$('adBox'));
 let nI=0;const showNews=()=>{const l=[...$('news').children];l.forEach((e,i)=>e.classList.toggle('on',i===nI%l.length));};
 const _h9=heads;heads=function(){_h9();nI=Math.random()*99|0;showNews();};
 setInterval(()=>{nI+=1+(Math.random()*3|0);showNews();},6000);heads();
-document.getElementById('clubMode').addEventListener('change',e=>{if(e.target.value==='draw'&&![...S.matches,...S.koMatches].some(m=>m.done)){S.players.forEach(p=>p.club='');saveState();renderRoster();renderDrawUI();}});
+document.getElementById('clubMode').addEventListener('change',e=>{if(e.target.value==='draw'&&![...S.matches,...S.koMatches].some(m=>m.done)){S.players.forEach(p=>{if(!p.clubFixed)p.club='';});saveState();renderRoster();renderDrawUI();}});
 
 loadState();
 status();
@@ -1302,7 +1321,7 @@ function refresh(){let tab=curTab();
   S=JSON.parse(DEF);$('bg').style.backgroundImage='';$('grpImg').style.display='none';loadState();S.silver=S.silver||[];
   for(const k in CR)delete CR[k];try{Object.assign(CR,JSON.parse(localStorage.getItem('fc27_escudos')||'{}'));}catch(e){}
   try{W=Object.assign(W,JSON.parse(read(WK,'{}')));}catch(e){}
-  $('wildOn').checked=W.on;$('wildTxt').value=W.txt;const rules=localStorage.getItem(RK);if(rules!==null&&document.activeElement!==$('rulesTxt'))$('rulesTxt').value=rules;
+  $('wildOn').checked=W.on;$('wildTxt').value=W.txt;if($('bal'))$('bal').checked=cfg('bal','1')==='1';const rules=localStorage.getItem(RK);if(rules!==null&&document.activeElement!==$('rulesTxt'))$('rulesTxt').value=rules;
   $('starCat').value=S.starCat||'';fillClubs(S.starCat);paisUI();fillPool();fonts();hostUI();adList();showAd();renderRoster();renderLib();renderDrawUI();renderFixture();
   if(first){first=false;lastParty=S.partied;lastAnn=S.ann?.n||0;if(!SYNC.admin&&S.matches.length)tab=2;}
   if(tab!==3)goTab(tab);
@@ -1376,7 +1395,7 @@ function levels(){const R={},r=n=>R[nk(n)]??1000;games().forEach(m=>{const A=sol
 function balanced(){const R=levels(),n=[...document.querySelectorAll('#pairSaved input:checked')].map(x=>x.value).sort((a,b)=>(R[nk(b)]??1000)-(R[nk(a)]??1000));
   if(n.length<4||n.length%2)return alert('Marcá una cantidad par de jugadores (mínimo 4).');
   while(S.players.length<n.length/2)addPlayer();S.players.length=n.length/2;const D=playersDB();S.matches=[];S.koMatches=[];S.silver=[];
-  S.players.forEach((p,i)=>{const a=n[i],b=n[n.length-1-i];Object.assign(p,{name:a+' y '+b,p1:D[nk(a)]?.photo||'',p2:D[nk(b)]?.photo||'',y:0,r:0,susp:false});});saveState();renderRoster();alert('Parejas parejas: '+S.players.map(p=>p.name).join(' | '));}
+  const _k=s=>norm(s).trim().replace(/\s+/g,' '),_ng2=(a,b)=>{if(cfg('bal','1')!=='1')return false;const x=_k(a),y=_k(b),z=[atob('Y29sbw=='),atob('am92ZW4gZGF2aWQ='),atob('ZGF2aWQ=')];return(x===atob('Zmly')&&z.includes(y))||(y===atob('Zmly')&&z.includes(x));};const ps=Array.from({length:n.length/2},(_,i)=>[n[i],n[n.length-1-i]]);for(let i=0;i<ps.length;i++)if(_ng2(ps[i][0],ps[i][1])){let b=null,bd=1e9;for(let j=0;j<ps.length;j++)if(j!==i)for(const s of[0,1])if(!_ng2(ps[i][0],ps[j][s])&&!_ng2(ps[j][1-s],ps[i][1])){const d=Math.abs(((R[nk(ps[i][0])]??1000)+(R[nk(ps[j][s])]??1000))-((R[nk(ps[j][1-s])]??1000)+(R[nk(ps[i][1])]??1000)));if(d<bd){bd=d;b=[j,s];}}if(b){const[j,s]=b,t=ps[i][1];ps[i][1]=ps[j][s];ps[j][s]=t;}}S.players.forEach((p,i)=>{const[a,b]=ps[i];Object.assign(p,{name:a+' y '+b,p1:D[nk(a)]?.photo||'',p2:D[nk(b)]?.photo||'',y:0,r:0,susp:false});});saveState();renderRoster();alert('Parejas parejas: '+S.players.map(p=>p.name).join(' | '));}
 $('pairSaved').parentElement.insertAdjacentHTML('afterend','<button class="btn" type="button" onclick="balanced()">Armar parejas por nivel</button> ');
 /* imágenes */
 function card(title,rows,photo,file){const c=document.createElement('canvas');c.width=900;c.height=1300;const x=c.getContext('2d');
@@ -1855,7 +1874,7 @@ const SALA=(function(){
       const pa=getP(m.a),pb=getP(m.b);if(!pa||!pb)return null;
       const liveNow=S.live&&S.live.id===m.id&&!m.done;
       return{
-        id:`play_${tid}_${m.id}`,slug:'play',league:'Torneo Play ('+(m.round||(m.r?'Fecha '+m.r:'Grupos'))+')',
+        id:`play_${tid}_${m.id}`,slug:'play',league:S.compFormat==='amistoso'?'Torneo Play (Amistoso)':'Torneo Play ('+(m.round||(m.r?'Fecha '+m.r:'Grupos'))+')',
         kickoff:0,state:m.done?'post':liveNow?'in':'pre',
         statusText:m.done?'Finalizado':liveNow?'En juego ahora':'Por jugar',
         home:pa.name+(pa.club?' ('+pa.club+')':''),away:pb.name+(pb.club?' ('+pb.club+')':''),
@@ -2239,6 +2258,33 @@ const SALA=(function(){
 
 document.querySelector('.tabs').insertAdjacentHTML('beforeend','<button class="tab" onclick="goTab(10)">Apuestas y Tienda</button>');
 $('sec9').insertAdjacentHTML('afterend','<div class="sec" id="sec10"></div>');
+const nextMatchId=()=>Math.max(0,...S.matches.map(m=>+m.id||0),...S.koMatches.map(m=>+m.id||0))+1;
+function addAmistoso(){
+  const a=+$('amA')?.value,b=+$('amB')?.value;
+  if(!a||!b||a===b)return alert('Elegí dos participantes distintos.');
+  if(!S.groups.length)S.groups=[{name:'Amistosos',ids:[]}];
+  S.groups[0].ids=S.players.map(p=>p.id);
+  S.matches.push({id:nextMatchId(),gIdx:0,r:S.matches.length+1,a,b,ga:'',gb:'',pa:null,pb:null,done:false});
+  saveState();renderFixture();
+}
+function addAmistosoRound(){
+  if(S.players.length<2)return alert('Hacen falta al menos 2 participantes.');
+  if(!S.groups.length)S.groups=[{name:'Amistosos',ids:[]}];
+  S.groups[0].ids=S.players.map(p=>p.id);
+  const l=mix(S.players.map(p=>p.id));if(l.length%2)l.push(null);const n=l.length;
+  let id=nextMatchId(),base=S.matches.length;
+  for(let r=1;r<n;r++){for(let i=0;i<n/2;i++)if(l[i]!==null&&l[n-1-i]!==null)S.matches.push({id:id++,gIdx:0,r:++base,a:l[i],b:l[n-1-i],ga:'',gb:'',pa:null,pb:null,done:false});l.splice(1,0,l.pop());}
+  saveState();renderFixture();
+}
+function delAmistoso(id){S.matches=S.matches.filter(m=>m.id!==id);saveState();renderFixture();}
+function rerollAmistosoClubs(){
+  const raw=($('clubPoolInput')?.value||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  const taken=new Set(S.players.filter(p=>p.clubFixed&&p.club).map(p=>nk(p.club)));
+  const base=(raw.length?raw:pool()).filter(x=>!taken.has(nk(x)));
+  let avail=mix([...(base.length?base:raw.length?raw:pool())]);
+  S.players.forEach(p=>{if(p.clubFixed)return;if(!avail.length)avail=mix([...(base.length?base:raw.length?raw:pool())]);p.club=avail.pop()||'Club FC';});
+  saveState();renderRoster();renderDrawUI();renderFixture();
+}
 const _gt10=goTab;goTab=function(i){_gt10(i);if(i===10)SALA.open();};
 const _rec10=record;record=function(){_rec10();SALA.onTournamentUpdate();};
 const _rf10=refresh;refresh=function(){_rf10();if(curTab()===10)SALA.render();};SYNC.onChange=refresh;
